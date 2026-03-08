@@ -1,0 +1,23 @@
+{
+  "name": "scholarshipmanagementsystem",
+  "version": "1.0.0",
+  "description": "",
+  "main": "loginandregister.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zaia-h/ScholarshipManagementSystem.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Zaia-h/ScholarshipManagementSystem/issues"
+  },
+  "homepage": "https://github.com/Zaia-h/ScholarshipManagementSystem#readme",
+  "dependencies": {
+    "tailwindcss": "^4.2.1"
+  }
+}

@@ -1,1 +1,2 @@
-# Scho-sis
+# ScholarshipManagementSystem
+

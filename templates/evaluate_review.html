@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Evaluate Application - {{ app.full_name() }}</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+    <style>
+        body { display: block; overflow: auto; background: #f5f5f5; }
+        .eval-wrapper { display: flex; min-height: 100vh; }
+        .eval-sidebar { width: 230px; flex-shrink: 0; }
+        .eval-main { flex: 1; padding: 30px 40px; }
+        .eval-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+        .eval-header h2 { font-size: 22px; color: var(--primary); }
+        .btn-back { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; background: #fff; border: 1px solid #ddd; border-radius: 6px; text-decoration: none; color: #333; font-size: 13px; transition: all .2s; }
+        .btn-back:hover { background: #f5f5f5; border-color: #bbb; }
+
+        /* Application form display */
+        .app-form-card { background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 28px; margin-bottom: 28px; }
+        .app-form-card h3 { font-size: 16px; color: var(--primary); border-bottom: 2px solid var(--primary); padding-bottom: 6px; margin-bottom: 16px; }
+        .info-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 20px; margin-bottom: 14px; }
+        .info-grid.col-2 { grid-template-columns: repeat(2, 1fr); }
+        .info-grid.col-4 { grid-template-columns: repeat(4, 1fr); }
+        .info-item { font-size: 13px; }
+        .info-item .label { font-weight: 700; color: #555; display: block; margin-bottom: 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px; }
+        .info-item .value { color: #222; padding: 6px 10px; background: #fafafa; border: 1px solid #eee; border-radius: 4px; min-height: 30px; }
+        .info-item .value:empty::after { content: '—'; color: #ccc; }
+
+        .photo-display { width: 120px; height: 120px; border: 2px solid #ddd; border-radius: 6px; overflow: hidden; float: right; margin-left: 20px; }
+        .photo-display img { width: 100%; height: 100%; object-fit: cover; }
+        .photo-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #f0f0f0; color: #aaa; font-size: 12px; }
+
+        .section-subtitle { font-weight: 700; font-size: 13px; color: #444; margin: 14px 0 8px 0; padding-bottom: 4px; border-bottom: 1px solid #eee; }
+        .student-type-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+        .type-tag { padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+        .type-tag.active { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+        .type-tag.inactive { background: #f5f5f5; color: #bbb; border: 1px solid #e0e0e0; }
+
+        /* Evaluation table */
+        .eval-table-card { background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 28px; margin-bottom: 28px; }
+        .eval-table-card h3 { font-size: 16px; color: var(--primary); border-bottom: 2px solid var(--primary); padding-bottom: 6px; margin-bottom: 16px; }
+        .eval-table { width: 100%; border-collapse: collapse; }
+        .eval-table thead th { background: var(--primary); color: #fff; padding: 12px 16px; text-align: left; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        .eval-table thead th:first-child { border-radius: 6px 0 0 0; }
+        .eval-table thead th:last-child { border-radius: 0 6px 0 0; }
+        .eval-table tbody td { padding: 12px 16px; border-bottom: 1px solid #eee; font-size: 13px; vertical-align: middle; }
+        .eval-table tbody tr:hover { background: #fafafa; }
+        .eval-table tbody tr:last-child td { border-bottom: none; }
+
+        .doc-link { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-blue); text-decoration: none; font-weight: 500; font-size: 12px; padding: 4px 10px; background: #f0f7ff; border-radius: 4px; transition: all .2s; }
+        .doc-link:hover { background: #dbeafe; }
+        .no-doc { color: #ccc; font-style: italic; font-size: 12px; }
+
+        .eval-select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; min-width: 160px; cursor: pointer; background: #fff; transition: border-color .2s; }
+        .eval-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(128,0,32,0.1); }
+
+        .btn-submit-eval { display: inline-flex; align-items: center; gap: 8px; padding: 12px 32px; background: var(--primary); color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .2s; margin-top: 20px; }
+        .btn-submit-eval:hover { background: var(--primary-light); }
+
+        .eval-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 20px; }
+
+        .clearfix::after { content: ''; display: table; clear: both; }
+    </style>
+</head>
+<body>
+<div class="eval-wrapper">
+
+    <!-- Sidebar -->
+    <aside class="eval-sidebar">
+        <div class="logo-box">
+            <h2>TSU Scholarship</h2>
+            <p>Management System</p>
+        </div>
+        <nav>
+            <ul>
+                <li class="nav-item" onclick="window.location.href='/'">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </li>
+                <li class="nav-item" onclick="window.location.href='/'">
+                    <i data-lucide="graduation-cap"></i>
+                    <span>Scholarships</span>
+                </li>
+                <li class="nav-item active">
+                    <i data-lucide="file-text"></i>
+                    <span>Applications</span>
+                </li>
+                <li class="nav-item" onclick="window.location.href='/'">
+                    <i data-lucide="bar-chart-3"></i>
+                    <span>Analytics</span>
+                </li>
+            </ul>
+        </nav>
+        <div class="profile-footer">
+            <div style="width: 100%">
+                <button class="btn-logout" onclick="window.location.href='{{ url_for('admin_logout') }}'">
+                    <i data-lucide="log-out" style="width:16px; height:16px;"></i>
+                    Logout
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="eval-main">
+        <div class="eval-header">
+            <div>
+                <h2><i data-lucide="clipboard-check" style="width:22px;height:22px;display:inline;vertical-align:middle;"></i> Application Evaluation</h2>
+                <p style="color:#777;font-size:13px;margin-top:4px;">Reviewing application #{{ app.id }} — {{ app.full_name() }}</p>
+            </div>
+            <a href="/" class="btn-back">
+                <i data-lucide="arrow-left" style="width:14px;height:14px;"></i> Back to Applications
+            </a>
+        </div>
+
+        <!-- ==================== STUDENT APPLICATION FORM ==================== -->
+        <!-- Section I: Personal Information -->
+        <div class="app-form-card">
+            <h3><i data-lucide="user" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> I. Personal Information</h3>
+
+            <div class="clearfix">
+                <div class="photo-display">
+                    {% if photo_url %}
+                        <img src="/ScholarshipManagementSystem/{{ photo_url }}" alt="Student Photo">
+                    {% else %}
+                        <div class="photo-placeholder">No Photo</div>
+                    {% endif %}
+                </div>
+
+                <div class="info-grid col-2" style="margin-bottom:10px;">
+                    <div class="info-item">
+                        <span class="label">Student Number</span>
+                        <div class="value">{{ app.student_number or '' }}</div>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">Student Type</span>
+                        <div class="student-type-tags">
+                            <span class="type-tag {{ 'active' if app.is_indigent else 'inactive' }}">Indigent</span>
+                            <span class="type-tag {{ 'active' if app.is_indigenous_group else 'inactive' }}">Indigenous</span>
+                            <span class="type-tag {{ 'active' if app.is_solo_parent_dependent else 'inactive' }}">Solo Parent</span>
+                            <span class="type-tag {{ 'active' if app.is_pwd else 'inactive' }}">PWD</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="label">Surname</span>
+                    <div class="value">{{ app.surname or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">First Name</span>
+                    <div class="value">{{ app.firstname or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Middle Name</span>
+                    <div class="value">{{ app.middlename or '' }}</div>
+                </div>
+            </div>
+
+            <div class="info-grid col-4">
+                <div class="info-item">
+                    <span class="label">Citizenship</span>
+                    <div class="value">{{ app.citizenship or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Sex</span>
+                    <div class="value">{{ app.sex or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Date of Birth</span>
+                    <div class="value">{{ app.birthdate.strftime('%Y-%m-%d') if app.birthdate else '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Religion</span>
+                    <div class="value">{{ app.religion or '' }}</div>
+                </div>
+            </div>
+
+            <div class="info-grid col-2">
+                <div class="info-item">
+                    <span class="label">Microsoft Email</span>
+                    <div class="value">{{ app.ms_email or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Personal Email</span>
+                    <div class="value">{{ app.personal_email or '' }}</div>
+                </div>
+            </div>
+
+            <div class="info-grid col-2">
+                <div class="info-item">
+                    <span class="label">Government ID / PhilSys No.</span>
+                    <div class="value">{{ app.government_id or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Contact No.</span>
+                    <div class="value">{{ app.contact_no or '' }}</div>
+                </div>
+            </div>
+
+            <div class="info-grid">
+                <div class="info-item" style="grid-column: span 3;">
+                    <span class="label">Home Address</span>
+                    <div class="value">{{ app.home_address or '' }}</div>
+                </div>
+            </div>
+
+            <div class="info-grid col-2">
+                <div class="info-item">
+                    <span class="label">Present Address</span>
+                    <div class="value">{{ app.present_address or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Zip Code</span>
+                    <div class="value">{{ app.zip_code or '' }}</div>
+                </div>
+            </div>
+
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="label">College</span>
+                    <div class="value">{{ app.college or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Course</span>
+                    <div class="value">{{ app.course or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">GWA</span>
+                    <div class="value">{{ app.gwa or '' }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section II: Family Background -->
+        <div class="app-form-card">
+            <h3><i data-lucide="users" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> II. Family Background</h3>
+
+            <div class="section-subtitle">Father's Information</div>
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="label">Surname</span>
+                    <div class="value">{{ app.father_surname or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">First Name</span>
+                    <div class="value">{{ app.father_firstname or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Middle Name</span>
+                    <div class="value">{{ app.father_middlename or '' }}</div>
+                </div>
+            </div>
+            <div class="info-grid col-4">
+                <div class="info-item">
+                    <span class="label">Age</span>
+                    <div class="value">{{ app.father_age or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Contact</span>
+                    <div class="value">{{ app.father_contact or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Occupation</span>
+                    <div class="value">{{ app.father_occupation or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Monthly Income</span>
+                    <div class="value">{{ app.father_monthly_income or '' }}</div>
+                </div>
+            </div>
+
+            <div class="section-subtitle">Mother's Information</div>
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="label">Surname</span>
+                    <div class="value">{{ app.mother_surname or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">First Name</span>
+                    <div class="value">{{ app.mother_firstname or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Middle Name</span>
+                    <div class="value">{{ app.mother_middlename or '' }}</div>
+                </div>
+            </div>
+            <div class="info-grid col-4">
+                <div class="info-item">
+                    <span class="label">Age</span>
+                    <div class="value">{{ app.mother_age or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Contact</span>
+                    <div class="value">{{ app.mother_contact or '' }}</div>
+                </div> 
+                <div class="info-item">
+                    <span class="label">Occupation</span>
+                    <div class="value">{{ app.mother_occupation or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Monthly Income</span>
+                    <div class="value">{{ app.mother_monthly_income or '' }}</div>
+                </div>
+            </div>
+
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="label">Living with Family?</span>
+                    <div class="value">{{ app.living_with_family or 'Yes' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Guardian's Name</span>
+                    <div class="value">{{ app.guardian_name or '' }}</div>
+                </div>
+                <div class="info-item">
+                    <span class="label">Guardian's Contact</span>
+                    <div class="value">{{ app.guardian_contact or '' }}</div>
+                </div>
+            </div>
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="label">No. of Children in Family</span>
+                    <div class="value">{{ app.no_of_children_family or '' }}</div>
+                </div>
+            </div>
+
+            {% if siblings %}
+            <div class="section-subtitle">Siblings</div>
+            <table class="eval-table" style="margin-bottom:10px;">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Age</th>
+                        <th>Occupation</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sib in siblings %}
+                    <tr>
+                        <td>{{ sib.sibling_name }}</td>
+                        <td>{{ sib.sibling_age or '' }}</td>
+                        <td>{{ sib.sibling_occupation or '' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+        </div>
+
+        <!-- ==================== EVALUATION TABLE ==================== -->
+        <div class="eval-table-card">
+            <h3><i data-lucide="check-square" style="width:16px;height:16px;display:inline;vertical-align:middle;"></i> Criteria Evaluation</h3>
+            <p style="color:#777;font-size:12px;margin-bottom:16px;">Rate each criteria based on the submitted documents. All criteria must be evaluated before submitting.</p>
+
+            <form action="/evaluate_review/{{ app.id }}/submit" method="POST">
+                <table class="eval-table">
+                    <thead>
+                        <tr>
+                            <th style="width:30%;">Criteria</th>
+                            <th style="width:35%;">Documents</th>
+                            <th style="width:35%;">Evaluation</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- GWA -->
+                        <tr>
+                            <td>
+                                <strong>GWA (General Weighted Average)</strong>
+                                <br><small style="color:#888;">Current GWA: {{ app.gwa or 'N/A' }}</small>
+                            </td>
+                            <td>
+                                {% set rog_docs = documents | selectattr('document_type', 'equalto', 'ROG') | list %}
+                                {% set cor_docs = documents | selectattr('document_type', 'equalto', 'COR') | list %}
+                                {% if rog_docs %}
+                                    {% for doc in rog_docs %}
+                                        <a href="/ScholarshipManagementSystem/{{ doc.file_path }}" target="_blank" class="doc-link">
+                                            <i data-lucide="file-text" style="width:12px;height:12px;"></i> {{ doc.file_name }}
+                                        </a>
+                                    {% endfor %}
+                                {% elif cor_docs %}
+                                    {% for doc in cor_docs %}
+                                        <a href="/ScholarshipManagementSystem/{{ doc.file_path }}" target="_blank" class="doc-link">
+                                            <i data-lucide="file-text" style="width:12px;height:12px;"></i> {{ doc.file_name }}
+                                        </a>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="no-doc">No document submitted</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <select name="eval_gwa" class="eval-select" required>
+                                    <option value="">-- Select Rating --</option>
+                                    <option value="Excellent" {{ 'selected' if existing and existing.eval_gwa == 'Excellent' }}>Excellent</option>
+                                    <option value="Very Good" {{ 'selected' if existing and existing.eval_gwa == 'Very Good' }}>Very Good</option>
+                                    <option value="Good" {{ 'selected' if existing and existing.eval_gwa == 'Good' }}>Good</option>
+                                    <option value="Poor" {{ 'selected' if existing and existing.eval_gwa == 'Poor' }}>Poor</option>
+                                </select>
+                            </td>
+                        </tr>
+
+                        <!-- Indigency -->
+                        <tr>
+                            <td>
+                                <strong>Indigency</strong>
+                                <br><small style="color:#888;">{{ 'Indigent' if app.is_indigent else 'Not tagged as indigent' }}</small>
+                            </td>
+                            <td>
+                                {% set indigency_docs = documents | selectattr('document_type', 'equalto', 'Certificate of Indigency') | list %}
+                                {% if indigency_docs %}
+                                    {% for doc in indigency_docs %}
+                                        <a href="/ScholarshipManagementSystem/{{ doc.file_path }}" target="_blank" class="doc-link">
+                                            <i data-lucide="file-text" style="width:12px;height:12px;"></i> {{ doc.file_name }}
+                                        </a>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="no-doc">No document submitted</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <select name="eval_indigency" class="eval-select" required>
+                                    <option value="">-- Select Rating --</option>
+                                    <option value="Excellent" {{ 'selected' if existing and existing.eval_indigency == 'Excellent' }}>Excellent</option>
+                                    <option value="Very Good" {{ 'selected' if existing and existing.eval_indigency == 'Very Good' }}>Very Good</option>
+                                    <option value="Good" {{ 'selected' if existing and existing.eval_indigency == 'Good' }}>Good</option>
+                                    <option value="Poor" {{ 'selected' if existing and existing.eval_indigency == 'Poor' }}>Poor</option>
+                                </select>
+                            </td>
+                        </tr>
+
+                        {# Other criteria (PWD, Indigenous, Solo Parent, Awards) removed per new requirement #}
+
+                        <!-- COR (Certificate of Registration) -->
+                        <tr>
+                            <td>
+                                <strong>Certificate of Registration</strong>
+                                <br><small style="color:#888;">Enrollment verification</small>
+                            </td>
+                            <td>
+                                {% set cor_docs2 = documents | selectattr('document_type', 'equalto', 'COR') | list %}
+                                {% if cor_docs2 %}
+                                    {% for doc in cor_docs2 %}
+                                        <a href="/ScholarshipManagementSystem/{{ doc.file_path }}" target="_blank" class="doc-link">
+                                            <i data-lucide="file-text" style="width:12px;height:12px;"></i> {{ doc.file_name }}
+                                        </a>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="no-doc">No document submitted</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <select name="eval_cor" class="eval-select" required>
+                                    <option value="">-- Select Rating --</option>
+                                    <option value="Excellent" {{ 'selected' if existing and existing.eval_cor == 'Excellent' }}>Excellent</option>
+                                    <option value="Very Good" {{ 'selected' if existing and existing.eval_cor == 'Very Good' }}>Very Good</option>
+                                    <option value="Good" {{ 'selected' if existing and existing.eval_cor == 'Good' }}>Good</option>
+                                    <option value="Poor" {{ 'selected' if existing and existing.eval_cor == 'Poor' }}>Poor</option>
+                                </select>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <!-- Admin Remarks -->
+                <div style="margin-top: 20px;">
+                    <label style="font-weight:700;font-size:13px;color:#555;">Admin Remarks (Optional)</label>
+                    <textarea name="remarks" rows="3" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:6px;font-size:13px;margin-top:6px;resize:vertical;" placeholder="Add any notes or comments about this evaluation...">{{ existing.remarks if existing and existing.remarks else '' }}</textarea>
+                </div>
+
+                <div class="eval-actions">
+                    <a href="/" class="btn-back">Cancel</a>
+                    <button type="submit" class="btn-submit-eval">
+                        <i data-lucide="check-circle" style="width:16px;height:16px;"></i>
+                        Submit Evaluation
+                    </button>
+                </div>
+            </form>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    lucide.createIcons();
+</script>
+</body>
+</html>

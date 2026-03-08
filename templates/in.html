@@ -1,0 +1,2754 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TSU Admin Dashboard</title>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/styles.css')}}"
+    />
+  </head>
+  <body>
+    <aside>
+      <div class="logo-box">
+        <h2>TSU Scholarship</h2>
+        <p>Management System</p>
+      </div>
+
+      <!-- Admin Profile Section -->
+      <div class="sidebar-profile">
+        <div
+          class="photo-box"
+          onclick="document.getElementById('photoInput').click()"
+          title="Click to upload photo"
+        >
+          <span id="placeholder" class="photo-placeholder">
+            <i data-lucide="user" style="width:40px; height:40px; color: rgba(128,0,32,0.4);"></i>
+          </span>
+          <img id="preview" class="photo-preview" />
+          <input
+            type="file"
+            id="photoInput"
+            name="photo"
+            accept="image/*"
+            hidden
+          />
+        </div>
+        <div class="admin-info">
+          <strong class="admin-name">{{ session.get('admin_name', 'Administrator') }}</strong>
+          <span class="admin-email">{{ session.get('admin_email', 'admin@tsu.edu.ph') }}</span>
+          <span class="admin-role"><i data-lucide="shield" style="width:11px; height:11px;"></i> Admin</span>
+        </div>
+      </div>
+
+      <nav>
+        <ul>
+          <li class="nav-item active" onclick="showPage('dashboard')">
+            <i data-lucide="layout-dashboard"></i>
+            <span>Dashboard</span>
+          </li>
+          <li class="nav-item" onclick="showPage('scholarships')">
+            <i data-lucide="graduation-cap"></i>
+            <span>Scholarships</span>
+          </li>
+          <li class="nav-item" onclick="showPage('applications')">
+            <i data-lucide="file-text"></i>
+            <span>Applications</span>
+          </li>
+          <li class="nav-item" onclick="showPage('analytics')">
+            <i data-lucide="bar-chart-3"></i>
+            <span>Analytics</span>
+          </li>
+          <li class="nav-item" onclick="showPage('reports')">
+            <i data-lucide="clipboard-minus"></i>
+            <span>Reports</span>
+          </li>
+          <li class="nav-item" onclick="showPage('email-system')">
+            <i data-lucide="mail-check"></i>
+            <span>Email System</span>
+          </li>
+        </ul>
+      </nav>
+      <div class="profile-footer">
+        <div style="width: 100%">
+          <button class="btn-logout" onclick="window.location.href = '{{ url_for('admin_logout') }}'">
+            <i data-lucide="log-out" style="width:16px; height:16px;"></i>
+            Logout
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <header>
+        <div class="breadcrumb" id="header-breadcrumb">
+          <i data-lucide="layout-dashboard" style="width: 14px"></i> Admin
+          Dashboard
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 20px">
+          <div class="notif" style="align-items: center; display: flex">
+            <button class="bulk-notif"><i data-lucide="mail"></i></button>
+          </div>
+          <div
+            style="display: flex; gap: 20px; align-items: center; color: orange"
+            id="profileIcon"
+            class="profileIcon"
+          >
+            <div class="dropdown"></div>
+          </div>
+        </div>
+      </header>
+      <div id="page-dashboard" class="content-area active">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2>Admin Dashboard</h2>
+            <p class="sub-desc">Overview of scholarship programs and applicants</p>
+          </div>
+          <div class="ay-filter-bar">
+            <label for="ayFilter" style="font-size:0.8rem;font-weight:600;color:#666;">Academic Year:</label>
+            <select id="ayFilter" onchange="filterByAY(this.value)" class="ay-select">
+              <option value="">All Years</option>
+              {% for ay in academic_years %}
+              <option value="{{ ay }}" {% if ay == selected_ay %}selected{% endif %}>{{ ay }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="stat-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="stat-card">
+            <i data-lucide="users"></i>
+            <div class="stat-title">Total Scholars</div>
+            <div class="stat-val" id="kpi-total-apps">{{ total_apps }}</div>
+            <div class="stat-sub">all applications</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="file-text"></i>
+            <div class="stat-title">Total Applications</div>
+            <div class="stat-val" id="kpi-pending">{{ pending_count }}</div>
+            <div class="stat-sub">pending review</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="graduation-cap"></i>
+            <div class="stat-title">Active Programs</div>
+            <div class="stat-val" id="kpi-programs">{{ total_scho }}</div>
+            <div class="stat-sub">scholarships</div>
+          </div>
+        </div>
+
+        <!-- Executive Charts Row 1 -->
+        <div class="visual-grid">
+          <!-- 1. Application Status - Doughnut Chart -->
+          <div class="card">
+            <h3>Application Status</h3>
+            <p class="stat-sub">Distribution of statuses</p>
+            <div style="position: relative; height: 220px; width: 100%;">
+              <canvas id="statusChart"></canvas>
+            </div>
+            <div style="margin-top: 15px; font-size: 0.85rem">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#f39c12;margin-right:6px;"></span>Pending</span>
+                <strong id="legend-pending">{{ pending_count }}</strong>
+              </div>
+              <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#3498db;margin-right:6px;"></span>Evaluated</span>
+                <strong id="legend-evaluated">{{ evaluated_count }}</strong>
+              </div>
+              <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#27ae60;margin-right:6px;"></span>Approved</span>
+                <strong id="legend-approved">{{ approved_count }}</strong>
+              </div>
+              <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#e74c3c;margin-right:6px;"></span>Rejected</span>
+                <strong id="legend-rejected">{{ rejected_count }}</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Prediction Distribution - Doughnut Chart -->
+          <div class="card">
+            <h3>ML Prediction Distribution</h3>
+            <p class="stat-sub">Graduation outcome predictions</p>
+            <div style="position: relative; height: 220px; width: 100%;">
+              <canvas id="predictionChart"></canvas>
+            </div>
+            <div style="margin-top: 15px; font-size: 0.85rem">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#e74c3c;margin-right:6px;"></span>At-Risk</span>
+                <strong id="legend-at-risk">{{ at_risk_count }}</strong>
+              </div>
+              <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#3498db;margin-right:6px;"></span>On-Time Graduate</span>
+                <strong id="legend-ontime">{{ on_time_grad_count }}</strong>
+              </div>
+              <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#27ae60;margin-right:6px;"></span>Potential Dean's Lister</span>
+                <strong id="legend-deans">{{ deans_lister_count }}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Executive Charts Row 2 -->
+        <div class="visual-grid">
+          <!-- 3. GWA Distribution - Bar Chart -->
+          <div class="card">
+            <h3>GWA Distribution</h3>
+            <p class="stat-sub">Academic performance spread of evaluated scholars</p>
+            <div style="position: relative; height: 250px; width: 100%;">
+              <canvas id="dashGwaDistChart"></canvas>
+            </div>
+          </div>
+
+          <!-- 4. Scholarship Distribution - Pie Chart -->
+          <div class="card">
+            <h3>Scholarship Distribution</h3>
+            <p class="stat-sub">Approved scholars per program</p>
+            <div style="position: relative; height: 250px; width: 100%;">
+              <canvas id="dashSchoDistChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div id="page-scholarships" class="content-area">
+        <div
+          style="
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+          "
+        >
+          <h2>Scholarship Manager</h2>
+          <button class="btn-primary" onclick="openModal()">
+            <i data-lucide="plus"></i> Add Scholarship
+          </button>
+        </div>
+        <p class="sub-desc">
+          Create and manage scholarship programs with criteria weights
+        </p>
+
+        <div class="table-container">
+          <table id="scholarshipTable">
+            <thead>
+              <tr>
+                <th style="width: 30%">Name</th>
+                <th>Amount</th>
+                <th>Slots</th>
+                <th>Deadline</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+
+            <tbody id="tableBody">
+              {% for sch in scholarships %}
+              <tr data-name="{{sch.name|lower}}" data-status="{{sch.status|lower}}">
+                <td>
+                  <strong>{{sch.name}}</strong><br />
+                  <small>{{sch.description}}</small>
+                </td>
+                <td>₱{{sch.amount|int}}</td>
+                <td>{{sch.slots}}</td>
+                <td>{{sch.deadline}}</td>
+                <td><span class="badge badge-active">{{sch.status}}</span></td>
+                <td>
+                  <div class="action-btn-group">
+                    <button
+                      type="button"
+                      class="edit-btn"
+                      onclick="document.getElementById('editModal{{sch.id}}').style.display='flex'"
+                    >
+                      <i data-lucide="pencil" style="width:14px;height:14px;"></i> Edit
+                    </button>
+                    <button
+                      class="delete-btn"
+                      onclick="document.getElementById('deleteModal{{sch.id}}').style.display='flex'"
+                    >
+                      <i data-lucide="trash-2" style="width:14px;height:14px;"></i> Delete
+                    </button>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- Edit Modal for {{sch.name}} -->
+              <div id="editModal{{sch.id}}" class="modal-overlay">
+                <form action="/update/{{sch.id}}" method="POST">
+                  <div class="modal-content">
+                    <div class="modal-header">
+                      <h2 style="color: var(--primary)">Edit Scholarship</h2>
+                      <p style="font-size: 0.75rem; color: #777">
+                        Update the scholarship details below.
+                      </p>
+                    </div>
+                    <div class="form-group">
+                      <label>Scholarship Name</label>
+                      <input
+                        value="{{sch.name}}"
+                        name="name"
+                        type="text"
+                        class="form-input"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>Description</label>
+                      <textarea name="description" class="form-input">
+{{sch.description}}</textarea
+                      >
+                    </div>
+                    <div class="form-row">
+                      <div class="form-group">
+                        <label>Amount (₱)</label>
+                        <input
+                          type="number"
+                          value="{{sch.amount|int}}"
+                          name="amount"
+                          class="form-input"
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label>Slots</label>
+                        <input
+                          type="number"
+                          value="{{sch.slots}}"
+                          name="slots"
+                          class="form-input"
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label>Deadline</label>
+                        <input
+                          type="date"
+                          name="deadline"
+                          value="{{sch.deadline}}"
+                          class="form-input"
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label>Status</label>
+                        <input
+                          type="text"
+                          name="status"
+                          value="{{sch.status}}"
+                          class="form-input"
+                        />
+                      </div>
+                    </div>
+
+                    <!-- AHP Criteria Weight Sliders -->
+                    <div class="criteria-weights-section">
+                      <h3 style="color: var(--primary); margin-bottom: 5px">
+                        AHP Criteria Weights
+                      </h3>
+                      <p
+                        style="
+                          font-size: 0.75rem;
+                          color: #777;
+                          margin-bottom: 10px;
+                        "
+                      >
+                        Adjust the importance of each criterion. Must sum to
+                        100%.
+                        <span class="weight-total-label"
+                          >Total:
+                          <strong
+                            class="edit-weight-total"
+                            data-modal="editModal{{sch.id}}"
+                            >{{sch.weight_gwa + sch.weight_income +
+                            sch.weight_awards + sch.weight_pwd}}%</strong
+                          ></span
+                        >
+                      </p>
+                      <div class="slider-group">
+                        <label
+                          >GWA Weight:
+                          <span class="slider-val"
+                            >{{sch.weight_gwa}}%</span
+                          ></label
+                        >
+                        <input
+                          type="range"
+                          name="weight_gwa"
+                          min="0"
+                          max="100"
+                          value="{{sch.weight_gwa}}"
+                          class="weight-slider"
+                          oninput="updateWeightSliders(this)"
+                        />
+                      </div>
+                      <div class="slider-group">
+                        <label
+                          >Income Weight:
+                          <span class="slider-val"
+                            >{{sch.weight_income}}%</span
+                          ></label
+                        >
+                        <input
+                          type="range"
+                          name="weight_income"
+                          min="0"
+                          max="100"
+                          value="{{sch.weight_income}}"
+                          class="weight-slider"
+                          oninput="updateWeightSliders(this)"
+                        />
+                      </div>
+                      
+
+                      <!-- Dynamic Custom Criteria Container -->
+                      <div class="editCustomCriteriaList"></div>
+
+                      <!-- Add Criteria Button -->
+                      <button
+                        type="button"
+                        class="btn-add-criteria"
+                        onclick="addEditCustomCriteria(this)"
+                        style="
+                          margin-top: 10px;
+                          padding: 6px 14px;
+                          background: var(--primary);
+                          color: #fff;
+                          border: none;
+                          border-radius: 6px;
+                          cursor: pointer;
+                          font-size: 0.8rem;
+                          display: flex;
+                          align-items: center;
+                          gap: 5px;
+                        "
+                      >
+                        <i data-lucide="plus" style="width:14px;height:14px;"></i> Add Criteria
+                      </button>
+
+                      <!-- Hidden input to hold custom weights JSON -->
+                      <input type="hidden" name="custom_weights" class="editCustomWeightsInput" value="{}" />
+
+                      <!-- Total & Warning -->
+                      <div style="margin-top: 12px; display:flex; justify-content:space-between; align-items:center;">
+                        <div class="editWeightWarning" style="color: var(--accent-red); font-size: 0.8rem; font-weight: 500; display: none;">
+                          &#9888; Total must equal 100%
+                        </div>
+                        <div style="font-weight: bold; margin-left: auto;">
+                          Total: <span class="editWeightTotalDisplay" style="color: var(--accent-green);">{{sch.weight_gwa + sch.weight_income + sch.weight_awards + sch.weight_pwd}}</span>%
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="modal-footer">
+                      <button class="btn-save editSaveBtn" type="submit">
+                        Save Changes
+                      </button>
+                      <button
+                        class="btn-cancel"
+                        type="button"
+                        onclick="document.getElementById('editModal{{sch.id}}').style.display='none'"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+
+              <!-- Delete Modal -->
+              <div id="deleteModal{{sch.id}}" class="modal-overlay">
+                <div class="delete-modal">
+                  <span
+                    >Are you sure you want to delete
+                    <strong>{{sch.name}}</strong>?</span
+                  >
+                  <div class="del-btn">
+                    <form action="/delete/{{sch.id}}" method="POST">
+                      <button class="confirm-button">Confirm delete</button>
+                    </form>
+                    <button
+                      type="button"
+                      onclick="document.getElementById('deleteModal{{sch.id}}').style.display='none'"
+                      class="cancel-button"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="page-applications" class="content-area">
+        <h2>Application Review</h2>
+        <p class="sub-desc">
+          Review and evaluate student scholarship applications using Fuzzy AHP
+        </p>
+
+        <!-- Pending Applications Filter Bar -->
+        <div class="filter-bar">
+          <div class="filter-bar-left">
+            <div class="filter-search-wrap">
+              <i data-lucide="search" style="width:15px;height:15px;color:#999;position:absolute;left:12px;top:50%;transform:translateY(-50%);"></i>
+              <input type="text" id="pendingSearch" placeholder="Search by name or student #..." oninput="filterPendingTable()" />
+            </div>
+            <select id="pendingCourseFilter" onchange="filterPendingTable()">
+              <option value="">All Courses</option>
+            </select>
+          </div>
+          <div class="filter-bar-right">
+            <span class="filter-result-count"><i data-lucide="filter" style="width:14px;height:14px;"></i> Showing <strong id="pendingCount">0</strong> results</span>
+            <form action="/evaluate/batch" method="POST" style="margin: 0">
+              <button type="submit" class="btn-evaluate-all">
+                <i data-lucide="zap"></i> Evaluate All Pending
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="stat-grid" style="padding-top: 10px">
+          <div
+            class="stat-card"
+            style="
+              box-shadow: 0 0 2px var(--accent-orange);
+              background: rgb(255, 240, 217);
+            "
+          >
+            <div class="stat-val">{{ pending_count }}</div>
+            <div class="stat-title">Pending Review</div>
+          </div>
+          <div
+            class="stat-card"
+            style="
+              box-shadow: 0 0 2px var(--accent-blue);
+              background: rgb(144, 196, 255);
+            "
+          >
+            <div class="stat-val">{{ evaluated_count }}</div>
+            <div class="stat-title">Evaluated</div>
+          </div>
+          <div
+            class="stat-card"
+            style="
+              box-shadow: 0 0 2px var(--accent-green);
+              background: rgb(189, 255, 189);
+            "
+          >
+            <div class="stat-val">{{ approved_count }}</div>
+            <div class="stat-title">Approved</div>
+          </div>
+          <div
+            class="stat-card"
+            style="
+              box-shadow: 0 0 2px var(--accent-red);
+              background: rgb(253, 190, 190);
+            "
+          >
+            <div class="stat-val">{{ rejected_count }}</div>
+            <div class="stat-title">Rejected</div>
+          </div>
+        </div>
+
+        <!-- ========== PENDING APPLICATIONS TABLE ========== -->
+        <h3 style="margin: 20px 0 8px 0; color: var(--primary)">
+          Pending Applications
+        </h3>
+        <div class="table-container">
+          <table id="applicationTable">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Course</th>
+                <th>GWA</th>
+                <th>Submitted</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for app in pending %}
+              <tr data-app-id="{{ app.id }}" data-name="{{ app.full_name()|lower }}" data-course="{{ app.course|lower if app.course else '' }}" data-studentnum="{{ app.student_number }}">
+                <td>
+                  <strong>{{ app.full_name() }}</strong><br /><small
+                    >#{{ app.student_number }}</small
+                  >
+                </td>
+                <td>{{ app.course or '-' }}</td>
+                <td>{{ app.gwa or '-' }}</td>
+                <td>
+                  {{ app.submitted_at.strftime('%Y-%m-%d') if app.submitted_at
+                  else '-' }}
+                </td>
+                <td>
+                  <span class="badge badge-pending">{{ app.status }}</span>
+                </td>
+                <td>
+                  <button type="button"
+                    class="evaluate-btn"
+                    onclick="openEvalModal('{{ app.id }}')"
+                  >
+                    <i data-lucide="clipboard-check" style="width:14px;height:14px;"></i> Evaluate
+                  </button>
+                </td>
+              </tr>
+              {% endfor %} {% if not pending %}
+              <tr>
+                <td
+                  colspan="6"
+                  style="text-align: center; color: #999; padding: 20px"
+                >
+                  No pending applications
+                </td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+        
+        <!-- ========== ALL APPLICATIONS TABLE ========== -->
+        <h3 style="margin: 30px 0 8px 0; color: var(--primary)">
+          All Applications
+        </h3>
+
+        <div class="filter-bar">
+          <div class="filter-bar-left">
+            <div class="filter-search-wrap">
+              <i data-lucide="search" style="width:15px;height:15px;color:#999;position:absolute;left:12px;top:50%;transform:translateY(-50%);"></i>
+              <input type="text" id="allAppsSearch" placeholder="Search all applications..." oninput="filterAllAppsTable()" />
+            </div>
+            <select id="allAppsStatusFilter" onchange="filterAllAppsTable()">
+              <option value="">All Status</option>
+            </select>
+            <select id="allAppsCourseFilter" onchange="filterAllAppsTable()">
+              <option value="">All Courses</option>
+            </select>
+          </div>
+          <div class="filter-bar-right">
+            <span class="filter-result-count"><i data-lucide="filter" style="width:14px;height:14px;"></i> Showing <strong id="allAppsCount">0</strong> results</span>
+            <button class="btn-clear-filters" onclick="clearAllAppsFilters()"><i data-lucide="x" style="width:14px;height:14px;"></i> Clear</button>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table id="allAppsTable">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Course</th>
+                <th>GWA</th>
+                <th>Submitted</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for app in all_applications %}
+              <tr data-app-id="{{ app.id }}" data-name="{{ app.full_name()|lower }}" data-status="{{ 'Evaluated' if app.status == 'In Progress' else app.status }}" data-course="{{ app.course|lower if app.course else '' }}">
+                <td>
+                  <strong>{{ app.full_name() }}</strong><br /><small>#{{ app.student_number }}</small>
+                </td>
+                <td>{{ app.course or '-' }}</td>
+                <td>{{ app.gwa or '-' }}</td>
+                <td>
+                  {{ app.submitted_at.strftime('%Y-%m-%d') if app.submitted_at
+                  else '-' }}
+                </td>
+                <td>
+                  <span
+                    class="badge {% if app.status == 'Approved' %}badge-approved{% elif app.status == 'Rejected' %}badge-rejected{% else %}badge-pending{% endif %}"
+                    >{{ 'Evaluated' if app.status == 'In Progress' else app.status }}</span
+                  >
+                </td>
+                <td>
+                  {% if app.status == 'Approved' or app.status == 'Rejected' %}
+                  <span style="color:#999; font-size: 0.85rem;">Finalized</span>
+                  {% else %}
+                  <button type="button" class="evaluate-btn" style="background:#27ae60; margin-right:6px;" onclick="submitDecision('{{ app.id }}', 'accept')">
+                      <i data-lucide="check" style="width:14px;height:14px;"></i> Accept
+                  </button>
+                  <button type="button" class="evaluate-btn" style="background:#e74c3c;" onclick="submitDecision('{{ app.id }}', 'reject')">
+                      <i data-lucide="x" style="width:14px;height:14px;"></i> Reject
+                  </button>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+              {% if not all_applications %}
+              <tr>
+                <td colspan="6" style="text-align: center; color: #999; padding: 20px">
+                  No applications found
+                </td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!--ANALYTICS PAGE-->
+      <div id="page-analytics" class="content-area">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2>Analytics</h2>
+            <p class="sub-desc">Research-oriented charts and deep-dive analysis</p>
+          </div>
+          <div class="ay-filter-bar">
+            <label for="analyticsAYFilter" style="font-size:0.8rem;font-weight:600;color:#666;">Academic Year:</label>
+            <select id="analyticsAYFilter" onchange="loadAnalyticsData(this.value)" class="ay-select">
+              <option value="">All Years</option>
+              {% for ay in academic_years %}
+              <option value="{{ ay }}" {% if ay == selected_ay %}selected{% endif %}>{{ ay }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <!-- Summary Stats -->
+        <div class="stat-grid">
+          <div class="stat-card">
+            <i data-lucide="users"></i>
+            <div class="stat-title">Total Scholars</div>
+            <div class="stat-val" id="analytics-total">{{ scholars|length }}</div>
+            <div class="stat-sub">Evaluated applicants</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="file-check"></i>
+            <div class="stat-title">Approved</div>
+            <div class="stat-val" id="analytics-approved">{{ approved_count }}</div>
+            <div class="stat-sub">Accepted scholars</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="graduation-cap"></i>
+            <div class="stat-title">Scholarships</div>
+            <div class="stat-val" id="analytics-scho">{{ total_scho }}</div>
+            <div class="stat-sub">Active programs</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="bar-chart-3"></i>
+            <div class="stat-title">Avg Score</div>
+            <div class="stat-val" id="analytics-avg">{{ avg_score }}%</div>
+            <div class="stat-sub">Mean suitability</div>
+          </div>
+        </div>
+
+        <!-- 8 Research Charts -->
+        <div class="visual-grid">
+          <!-- 1. GWA Distribution Histogram -->
+          <div class="card">
+            <h3>GWA Distribution</h3>
+            <p class="stat-sub">Histogram of evaluated scholars' GWA ranges</p>
+            <div style="position: relative; height: 280px; width: 100%;">
+              <canvas id="analyticsGwaDistChart"></canvas>
+            </div>
+          </div>
+
+          <!-- 2. Application Trend -->
+          <div class="card">
+            <h3>Application Trend</h3>
+            <p class="stat-sub">Monthly submission volume over time</p>
+            <div style="position: relative; height: 280px; width: 100%;">
+              <canvas id="analyticsAppTrendChart"></canvas>
+            </div>
+          </div>
+
+          <!-- 3. GWA by Course -->
+          <div class="card">
+            <h3>Average GWA by Course</h3>
+            <p class="stat-sub">Comparative academic performance across programs</p>
+            <div style="position: relative; height: 280px; width: 100%;">
+              <canvas id="analyticsGwaByCourseChart"></canvas>
+            </div>
+          </div>
+
+          <!-- 4. Prediction by Course - Stacked Bar -->
+          <div class="card">
+            <h3>Prediction by Course</h3>
+            <p class="stat-sub">ML prediction distribution per program</p>
+            <div style="position: relative; height: 280px; width: 100%;">
+              <canvas id="analyticsPredByCourseChart"></canvas>
+            </div>
+          </div>
+
+          <!-- 5. At Risk Scholars - Horizontal Bar -->
+          <div class="card">
+            <h3>At-Risk Scholars Monitor</h3>
+            <p class="stat-sub">Students requiring academic intervention (GWA &gt; 2.5)</p>
+            <div style="position: relative; height: 280px; width: 100%;">
+              <canvas id="analyticsAtRiskChart"></canvas>
+            </div>
+            {% if at_risk_scholars|length == 0 %}
+            <p style="text-align:center; color:#999; margin-top:10px; font-size:0.85rem;">No at-risk scholars detected</p>
+            {% endif %}
+          </div>
+
+          <!-- 6. High Performing Students - Horizontal Bar -->
+          <div class="card">
+            <h3>High Performing Students</h3>
+            <p class="stat-sub">Top scholars with Latin Honors potential (GWA &le; 1.75)</p>
+            <div style="position: relative; height: 280px; width: 100%;">
+              <canvas id="analyticsTopPerformersChart"></canvas>
+            </div>
+            {% if top_performers|length == 0 %}
+            <p style="text-align:center; color:#999; margin-top:10px; font-size:0.85rem;">No high performers yet</p>
+            {% endif %}
+          </div>
+
+          <!-- 7. AHP Score Distribution - Bar Chart -->
+          <div class="card">
+            <h3>AHP Score Distribution</h3>
+            <p class="stat-sub">Suitability score ranges of evaluated scholars</p>
+            <div style="position: relative; height: 280px; width: 100%;">
+              <canvas id="analyticsScoreDistChart"></canvas>
+            </div>
+          </div>
+
+          <!-- 8. Status by Course - Stacked Bar -->
+          <div class="card">
+            <h3>Status by Course</h3>
+            <p class="stat-sub">Application outcomes across academic programs</p>
+            <div style="position: relative; height: 280px; width: 100%;">
+              <canvas id="analyticsStatusByCourseChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+      </div>
+  
+
+        <!-- Scholars Filter Bar 
+        <div class="filter-bar">
+          <div class="filter-bar-left">
+            <div class="filter-search-wrap">
+              <i data-lucide="search" style="width:15px;height:15px;color:#999;position:absolute;left:12px;top:50%;transform:translateY(-50%);"></i>
+              <input type="text" id="scholarsSearch" placeholder="Search scholars..." oninput="filterScholarsTable()" />
+            </div>
+            <select id="scholarsStatusFilter" onchange="filterScholarsTable()">
+              <option value="">All Status</option>
+            </select>
+            <select id="scholarsCourseFilter" onchange="filterScholarsTable()">
+              <option value="">All Courses</option>
+            </select>
+            <select id="scholarsScholarshipFilter" onchange="filterScholarsTable()">
+              <option value="">All Scholarships</option>
+            </select>
+          </div>
+          <div class="filter-bar-right">
+            <span class="filter-result-count"><i data-lucide="filter" style="width:14px;height:14px;"></i> Showing <strong id="scholarsCount">0</strong> results</span>
+            <button class="btn-clear-filters" onclick="clearScholarsFilters()"><i data-lucide="x" style="width:14px;height:14px;"></i> Clear</button>
+          </div>
+        </div>-->
+
+        <!-- Scholars Table 
+        <div class="table-container" style="margin-top: 10px">
+          <table id="scholarsTable">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Course</th>
+                <th>GWA</th>
+                <th>Score</th>
+                <th>Recommended Scholarship</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in scholars %}
+              <tr data-name="{{ s.full_name()|lower }}" data-status="{{ s.status }}" data-course="{{ s.course|lower if s.course else '' }}" data-scholarship="{{ s.ahp_recommended_scholarship|lower if s.ahp_recommended_scholarship else '' }}">
+                <td>
+                  <strong>{{ s.full_name() }}</strong><br /><small
+                    >#{{ s.student_number }}</small
+                  >
+                </td>
+                <td>{{ s.course or '-' }}</td>
+                <td>{{ s.gwa or '-' }}</td>
+                <td>
+                  {% if s.ahp_score %}
+                  <div class="score-bar-container">
+                    <div
+                      class="score-bar"
+                      style="width: {{ (s.ahp_score * 100)|round|int }}%;"
+                    >
+                      {{ (s.ahp_score * 100)|round|int }}%
+                    </div>
+                  </div>
+                  {% else %}-{% endif %}
+                </td>
+                <td>{{ s.ahp_recommended_scholarship or '-' }}</td>
+                <td>
+                  <span
+                    class="badge {% if s.status == 'Approved' %}badge-approved{% elif s.status == 'Rejected' %}badge-rejected{% else %}badge-pending{% endif %}"
+                    >{{ s.status }}</span
+                  >
+                </td>
+              </tr>
+              {% endfor %} {% if not scholars %}
+              <tr>
+                <td
+                  colspan="6"
+                  style="text-align: center; color: #999; padding: 20px"
+                >
+                  No evaluated scholars yet
+                </td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>-->
+      
+
+      <!--REPORTS-->
+      <div id="page-reports" class="content-area">
+        <h2>Reports</h2>
+        <p class="sub-desc">
+          Generate and export reports of evaluated applicants
+        </p>
+        <div class="stat-grid">
+          <div class="stat-card">
+            <i data-lucide="users"></i>
+            <div class="stat-title">Total Evaluated</div>
+            <div class="stat-val">{{ scholars|length }}</div>
+            <div class="stat-sub">Evaluated applicants</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="file-check"></i>
+            <div class="stat-title">Approved</div>
+            <div class="stat-val">{{ approved_count }}</div>
+            <div class="stat-sub">Accepted scholars</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="alert-triangle"></i>
+            <div class="stat-title">Rejected</div>
+            <div class="stat-val">{{ rejected_count }}</div>
+            <div class="stat-sub">Rejected applicants</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="bar-chart-3"></i>
+            <div class="stat-title">Pending</div>
+            <div class="stat-val">{{ pending_count }}</div>
+            <div class="stat-sub">Awaiting evaluation</div>
+          </div>
+        </div>
+
+        <!-- Reports Filter Bar -->
+        <div class="filter-bar">
+          <div class="filter-bar-left">
+            <div class="filter-search-wrap">
+              <i data-lucide="search" style="width:15px;height:15px;color:#999;position:absolute;left:12px;top:50%;transform:translateY(-50%);"></i>
+              <input type="text" id="searchInput" placeholder="Search by name or ID..." oninput="filterReportTable()" />
+            </div>
+            <select id="statusFilter" onchange="filterReportTable()">
+              <option value="">All Status</option>
+              <option value="Pending">Pending</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+            <select id="reportCourseFilter" onchange="filterReportTable()">
+              <option value="">All Courses</option>
+            </select>
+            <select id="reportScholarshipFilter" onchange="filterReportTable()">
+              <option value="">All Scholarships</option>
+            </select>
+          </div>
+          <div class="filter-bar-right">
+            <span class="filter-result-count"><i data-lucide="filter" style="width:14px;height:14px;"></i> Showing <strong id="reportCount">{{ scholars|length }}</strong> of {{ scholars|length }}</span>
+            <button class="btn-clear-filters" onclick="clearReportFilters()"><i data-lucide="x" style="width:14px;height:14px;"></i> Clear</button>
+          </div>
+        </div>
+
+        <div>
+          <div style="display: flex; flex-direction: row-reverse; gap: 10px">
+            <button type="button" class="btn-generate" style="text-decoration: none" onclick="exportReport('pdf')">Export PDF</button>
+            <button type="button" class="btn-generate" style="text-decoration: none" onclick="exportReport('excel')">Export Excel</button>
+          </div>
+        </div>
+
+        <!-- Reports Table -->
+        <div class="table-container" style="margin-top: 15px">
+          <table id="reportTable">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Student</th>
+                <th>Course</th>
+                <th>GWA</th>
+                <th>AHP Score</th>
+                <th>Recommended</th>
+                <th>Status</th>
+                <th>Submitted</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in scholars %}
+              <tr data-name="{{ s.full_name()|lower }}" data-status="{{ s.status }}" data-course="{{ s.course|lower if s.course else '' }}" data-scholarship="{{ s.ahp_recommended_scholarship|lower if s.ahp_recommended_scholarship else '' }}">
+                <td>{{ s.id }}</td>
+                <td>
+                  <strong>{{ s.full_name() }}</strong><br /><small
+                    >#{{ s.student_number }}</small
+                  >
+                </td>
+                <td>{{ s.course or '-' }}</td>
+                <td>{{ s.gwa or '-' }}</td>
+                <td>
+                  {% if s.ahp_score %}
+                  <span style="color: var(--accent-green); font-weight: bold"
+                    >{{ (s.ahp_score * 100)|round|int }}%</span
+                  >
+                  {% else %}<span style="color: #ccc">-</span>{% endif %}
+                </td>
+                <td>{{ s.ahp_recommended_scholarship or '-' }}</td>
+                <td>
+                  <span
+                    class="badge {% if s.status == 'Approved' %}badge-approved{% elif s.status == 'Rejected' %}badge-rejected{% else %}badge-pending{% endif %}"
+                    >{{ s.status }}</span
+                  >
+                </td>
+                <td>
+                  {{ s.submitted_at.strftime('%Y-%m-%d') if s.submitted_at else
+                  '-' }}
+                </td>
+              </tr>
+              {% endfor %} {% if not scholars %}
+              <tr>
+                <td
+                  colspan="8"
+                  style="text-align: center; color: #999; padding: 20px"
+                >
+                  No reports available
+                </td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ==================== EMAIL SYSTEM MONITORING ==================== -->
+      <div id="page-email-system" class="content-area">
+        <h2>Email System</h2>
+        <p class="sub-desc">Monitor email queue, delivery status, and retry failed emails</p>
+
+        <!-- Summary Cards -->
+        <div class="stat-grid">
+          <div class="stat-card">
+            <i data-lucide="send"></i>
+            <div class="stat-title">Sent</div>
+            <div class="stat-val" id="email-stat-sent">0</div>
+            <div class="stat-sub">Successfully delivered</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="clock"></i>
+            <div class="stat-title">Pending</div>
+            <div class="stat-val" id="email-stat-pending">0</div>
+            <div class="stat-sub">Awaiting processing</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="loader"></i>
+            <div class="stat-title">Processing</div>
+            <div class="stat-val" id="email-stat-processing">0</div>
+            <div class="stat-sub">Currently sending</div>
+          </div>
+          <div class="stat-card">
+            <i data-lucide="alert-circle"></i>
+            <div class="stat-title">Failed</div>
+            <div class="stat-val" id="email-stat-failed">0</div>
+            <div class="stat-sub">Delivery failures</div>
+          </div>
+        </div>
+          
+          <!-- Email Queue Table -->
+          <div style="background:var(--dark-card); border-radius:12px; padding:20px; border:1px solid rgba(255,255,255,0.06);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <h3 style="font-size:0.9rem; color:#ccc;">Email Queue</h3>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <select id="emailQueueStatusFilter" onchange="loadEmailQueue(1)" style="padding:4px 10px; background:var(--dark-bg); color:#ccc; border:1px solid rgba(255,255,255,0.1); border-radius:6px; font-size:0.75rem;">
+                  <option value="">All Status</option>
+                  <option value="pending">Pending</option>
+                  <option value="processing">Processing</option>
+                  <option value="sent">Sent</option>
+                  <option value="failed">Failed</option>
+                </select>
+                <button onclick="loadEmailStats(); loadEmailQueue(1);" style="padding:4px 12px; background:var(--accent-green); color:#fff; border:none; border-radius:6px; font-size:0.75rem; cursor:pointer;">
+                  <i data-lucide="refresh-cw" style="width:12px;height:12px;"></i> Refresh
+                </button>
+              </div>
+            </div>
+
+            <div class="table-container" style="max-height:360px; overflow-y:auto;">
+              <table id="emailQueueTable" style="width:100%; table-layout:auto;">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th style="width:22%;">Recipient</th>
+                    <th style="width:24%;">Subject</th>
+                    <th>Trigger</th>
+                    <th>Status</th>
+                    <th>Retries</th>
+                    <th>Created</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="emailQueueBody">
+                  <tr><td colspan="8" style="text-align:center;color:#999;padding:20px;">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Queue Pagination -->
+            <div id="emailQueuePagination" style="display:flex; justify-content:center; gap:6px; margin-top:12px;"></div>
+          </div>
+
+          <!-- Email Logs -->
+        <div style="background:var(--dark-card); border-radius:12px; padding:20px; margin-top:20px; border:1px solid rgba(255,255,255,0.06);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h3 style="font-size:0.9rem; color:#ccc;">Email Delivery Logs</h3>
+            <button onclick="loadEmailLogs(1);" style="padding:4px 12px; background:var(--accent-green); color:#fff; border:none; border-radius:6px; font-size:0.75rem; cursor:pointer;">
+              <i data-lucide="refresh-cw" style="width:12px;height:12px;"></i> Refresh
+            </button>
+          </div>
+
+
+        </div>
+
+        
+
+          <div class="table-container" style="max-height:360px; overflow-y:auto;">
+            <table id="emailLogsTable" style="width:100%; table-layout:auto;">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th style="width:22%;">Recipient</th>
+                  <th style="width:24%;">Subject</th>
+                  <th>Trigger</th>
+                  <th>Status</th>
+                  <th>Error</th>
+                  <th>Sent At</th>
+                </tr>
+              </thead>
+              <tbody id="emailLogsBody">
+                <tr><td colspan="7" style="text-align:center;color:#999;padding:20px;">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Logs Pagination -->
+          <div id="emailLogsPagination" style="display:flex; justify-content:center; gap:6px; margin-top:12px;"></div>
+        </div>
+      </div>
+
+      <div id="addModal" class="modal-overlay">
+        <form action="/add_scholarship" method="POST">
+          <div class="modal-content">
+            <div class="modal-header" style="align-items: center">
+              <h2>Add Scholarship</h2>
+              <p style="font-size: 0.75rem; color: #777">
+                Fill in the scholarship details below.
+              </p>
+            </div>
+            <div class="form-group">
+              <label>Scholarship Name</label>
+              <input
+                name="name"
+                id="add-name"
+                type="text"
+                class="form-input"
+                placeholder="e.g. Academic Excellence"
+              />
+            </div>
+            <div class="form-group">
+              <label>Description</label>
+              <textarea
+                name="description"
+                id="add-desc"
+                class="form-input"
+                placeholder="Describe the program..."
+              ></textarea>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label>Amount (₱)</label>
+                <input
+                  name="amount"
+                  id="add-amount"
+                  type="number"
+                  class="form-input"
+                  placeholder="50000"
+                />
+              </div>
+              <div class="form-group">
+                <label>Available Slots</label>
+                <input
+                  name="slots"
+                  id="add-slots"
+                  type="number"
+                  class="form-input"
+                  placeholder="20"
+                />
+              </div>
+              <div class="form-group">
+                <label>Deadline</label>
+                <input
+                  name="deadline"
+                  id="add-deadline"
+                  type="date"
+                  class="form-input"
+                />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Status</label>
+              <input
+                name="status"
+                type="text"
+                id="add-status"
+                class="form-input"
+                placeholder="active"
+              />
+            </div>
+            <div class="form-group">
+              <label>Requirements (one per line)</label>
+              <textarea
+                name="requirements"
+                id="add-reqs"
+                class="form-input"
+                placeholder="Add requirements"
+              ></textarea>
+            </div>
+
+            <!-- AHP Criteria Weights -->
+            <div
+              id="addWeightsContainer"
+              style="
+                background: #faf7f7;
+                border-radius: 8px;
+                padding: 15px;
+                margin-top: 10px;
+              "
+            >
+              <h4 style="color: var(--primary); margin-bottom: 5px">
+                AHP Criteria Weights
+              </h4>
+              <p style="font-size: 0.75rem; color: #777; margin-bottom: 10px">
+                Adjust the weights for each criterion. Must total exactly 100%.
+              </p>
+
+              <!-- Default Criteria -->
+              <div class="slider-group">
+                <label>GWA Weight: <span class="slider-val">50</span>%</label>
+                <input
+                  type="range"
+                  name="weight_gwa"
+                  class="weight-slider"
+                  min="0"
+                  max="100"
+                  value="50"
+                  oninput="updateAddModalWeights()"
+                />
+              </div>
+              <div class="slider-group">
+                <label>Income Weight: <span class="slider-val">50</span>%</label>
+                <input
+                  type="range"
+                  name="weight_income"
+                  class="weight-slider"
+                  min="0"
+                  max="100"
+                  value="50"
+                  oninput="updateAddModalWeights()"
+                />
+              </div>
+              <input type="hidden" name="weight_awards" value="0" />
+              <input type="hidden" name="weight_pwd" value="0" />
+
+              <!-- Dynamic Custom Criteria Container -->
+              <div id="customCriteriaList"></div>
+
+              <!-- Add Criteria Button -->
+              <button
+                type="button"
+                class="btn-add-criteria"
+                onclick="addCustomCriteria()"
+                style="
+                  margin-top: 10px;
+                  padding: 6px 14px;
+                  background: var(--primary);
+                  color: #fff;
+                  border: none;
+                  border-radius: 6px;
+                  cursor: pointer;
+                  font-size: 0.8rem;
+                  display: flex;
+                  align-items: center;
+                  gap: 5px;
+                "
+              >
+                <i data-lucide="plus" style="width:14px;height:14px;"></i> Add Criteria
+              </button>
+
+              <!-- Hidden input to hold custom weights JSON -->
+              <input type="hidden" name="custom_weights" id="customWeightsInput" value="{}" />
+
+              <!-- Total & Warning -->
+              <div style="margin-top: 12px; display:flex; justify-content:space-between; align-items:center;">
+                <div id="addWeightWarning" style="color: var(--accent-red); font-size: 0.8rem; font-weight: 500; display: none;">
+                  &#9888; Total must equal 100% to create scholarship
+                </div>
+                <div style="font-weight: bold; margin-left: auto;">
+                  Total: <span id="addWeightTotal" style="color: var(--accent-green);">100</span>%
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-footer">
+              <button class="btn-create" type="submit" id="btnCreateScholarship">
+                Create Scholarship
+              </button>
+              <button type="button" class="btn-cancel" onclick="closeModal()">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- ==================== EVALUATION MODAL ==================== -->
+      <div id="evalModal" class="modal-overlay" style="display:none; overflow: auto; ">
+        <div class="eval-modal-content">
+          <div class="eval-modal-header">
+            <div>
+              <h2 style="font-size:18px;color:var(--primary);margin:0;">
+                <i data-lucide="clipboard-check" style="width:18px;height:18px;display:inline;vertical-align:middle;"></i>
+                Application Evaluation
+              </h2>
+              <p id="evalModalSubtitle" style="color:#777;font-size:12px;margin-top:3px;"></p>
+            </div>
+            <button onclick="closeEvalModal()" style="background:none;border:none;cursor:pointer;padding:6px;">
+              <i data-lucide="x" style="width:20px;height:20px;color:#666;"></i>
+            </button>
+          </div>
+
+            <!-- Loading spinner -->
+            <div id="evalLoading" style="display:none;text-align:center;padding:60px 20px;">
+              <div style="border:4px solid #f3f3f3;border-top:4px solid var(--primary);border-radius:50%;width:40px;height:40px;animation:spin 1s linear infinite;margin:0 auto 16px;"></div>
+              <p style="color:#888;font-size:13px;">Loading application data...</p>
+              <style>@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}</style>
+            </div>
+
+            <!-- Populated by JS -->
+            <div id="evalContent" >
+                  
+              <!-- Personal Information -->
+              <div class="eval-section">
+                <h4 class="eval-section-title"><i data-lucide="user" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> I. Personal Information</h4>
+                <div style="display:flex;gap:20px;"> 
+                  <div style="flex:1;">
+                    <div class="eval-info-grid col-2" style="margin-bottom:8px;">
+                      <div class="eval-info-item"><span class="eval-label">Student Number</span><div class="eval-value" id="ev_student_number"></div></div>
+                      <div class="eval-info-item">
+                        <span class="eval-label">Student Type</span>
+                        <div id="ev_student_types" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+                      </div>
+                    </div>
+                    <div class="eval-info-grid col-3">
+                      <div class="eval-info-item"><span class="eval-label">Surname</span><div class="eval-value" id="ev_surname"></div></div>
+                      <div class="eval-info-item"><span class="eval-label">First Name</span><div class="eval-value" id="ev_firstname"></div></div>
+                      <div class="eval-info-item"><span class="eval-label">Middle Name</span><div class="eval-value" id="ev_middlename"></div></div>
+                    </div>
+                    <div class="eval-info-grid col-4">
+                      <div class="eval-info-item"><span class="eval-label">Citizenship</span><div class="eval-value" id="ev_citizenship"></div></div>
+                      <div class="eval-info-item"><span class="eval-label">Sex</span><div class="eval-value" id="ev_sex"></div></div>
+                      <div class="eval-info-item"><span class="eval-label">Date of Birth</span><div class="eval-value" id="ev_birthdate"></div></div>
+                      <div class="eval-info-item"><span class="eval-label">Religion</span><div class="eval-value" id="ev_religion"></div></div>
+                    </div>
+                  </div>
+                  <div id="ev_photo_container" style="width:100px;height:100px;border:2px solid #ddd;border-radius:6px;overflow:hidden;flex-shrink:0;">
+                    <div id="ev_photo_placeholder" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#f5f5f5;color:#aaa;font-size:11px;">No Photo</div>
+                    <img id="ev_photo" style="width:100%;height:100%;object-fit:cover;display:none;" />
+                  </div>
+                </div>
+                <div class="eval-info-grid col-2">
+                  <div class="eval-info-item"><span class="eval-label">Microsoft Email</span><div class="eval-value" id="ev_ms_email"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Personal Email</span><div class="eval-value" id="ev_personal_email"></div></div>
+                </div>
+                <div class="eval-info-grid col-2">
+                  <div class="eval-info-item"><span class="eval-label">Government ID</span><div class="eval-value" id="ev_government_id"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Contact No.</span><div class="eval-value" id="ev_contact_no"></div></div>
+                </div>
+                <div class="eval-info-grid col-1">
+                  <div class="eval-info-item"><span class="eval-label">Home Address</span><div class="eval-value" id="ev_home_address"></div></div>
+                </div>
+                <div class="eval-info-grid col-2">
+                  <div class="eval-info-item"><span class="eval-label">Present Address</span><div class="eval-value" id="ev_present_address"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Zip Code</span><div class="eval-value" id="ev_zip_code"></div></div>
+                </div>
+                <div class="eval-info-grid col-3">
+                  <div class="eval-info-item"><span class="eval-label">College</span><div class="eval-value" id="ev_college"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Course</span><div class="eval-value" id="ev_course"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">GWA</span><div class="eval-value" id="ev_gwa"></div></div>
+                </div>
+              </div>
+             
+            
+
+              <!-- Family Background -->
+              <div class="eval-section">
+                <h4 class="eval-section-title"><i data-lucide="users" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> II. Family Background</h4>
+                <p style="font-weight:700;font-size:12px;color:#555;margin:8px 0 4px;">Father's Information</p>
+                <div class="eval-info-grid col-3">
+                  <div class="eval-info-item"><span class="eval-label">Surname</span><div class="eval-value" id="ev_father_surname"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">First Name</span><div class="eval-value" id="ev_father_firstname"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Middle Name</span><div class="eval-value" id="ev_father_middlename"></div></div>
+                </div>
+                <div class="eval-info-grid col-4">
+                  <div class="eval-info-item"><span class="eval-label">Age</span><div class="eval-value" id="ev_father_age"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Contact</span><div class="eval-value" id="ev_father_contact"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Occupation</span><div class="eval-value" id="ev_father_occupation"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Monthly Income</span><div class="eval-value" id="ev_father_monthly_income"></div></div>
+                </div>
+                <p style="font-weight:700;font-size:12px;color:#555;margin:12px 0 4px;">Mother's Information</p>
+                <div class="eval-info-grid col-3">
+                  <div class="eval-info-item"><span class="eval-label">Surname</span><div class="eval-value" id="ev_mother_surname"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">First Name</span><div class="eval-value" id="ev_mother_firstname"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Middle Name</span><div class="eval-value" id="ev_mother_middlename"></div></div>
+                </div>
+                <div class="eval-info-grid col-4">
+                  <div class="eval-info-item"><span class="eval-label">Age</span><div class="eval-value" id="ev_mother_age"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Contact</span><div class="eval-value" id="ev_mother_contact"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Occupation</span><div class="eval-value" id="ev_mother_occupation"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Monthly Income</span><div class="eval-value" id="ev_mother_monthly_income"></div></div>
+                </div>
+                <div class="eval-info-grid col-3">
+                  <div class="eval-info-item"><span class="eval-label">Living with Family?</span><div class="eval-value" id="ev_living_with_family"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Guardian's Name</span><div class="eval-value" id="ev_guardian_name"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Guardian's Contact</span><div class="eval-value" id="ev_guardian_contact"></div></div>
+                </div>
+                <div class="eval-info-grid col-1">
+                  <div class="eval-info-item"><span class="eval-label">No. of Children in Family</span><div class="eval-value" id="ev_no_of_children_family"></div></div>
+                </div>
+                <div id="ev_siblings_container" style="display:none;">
+                  <p style="font-weight:700;font-size:12px;color:#555;margin:12px 0 4px;">Siblings</p>
+                  <table class="eval-criteria-table" style="margin-bottom:8px;">
+                    <thead><tr><th>Name</th><th>Age</th><th>Occupation</th></tr></thead>
+                    <tbody id="ev_siblings_body"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Education Background -->
+              <div class="eval-section">
+                <h4 class="eval-section-title"><i data-lucide="graduation-cap" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> III. Educational Background</h4>
+                <p style="font-weight:700;font-size:12px;color:#555;margin:8px 0 4px;">Elementary</p>
+                <div class="eval-info-grid col-2">
+                  <div class="eval-info-item"><span class="eval-label">School Name</span><div class="eval-value" id="ev_elem_school_name"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">School Address</span><div class="eval-value" id="ev_elem_school_address"></div></div>
+                </div>
+                <p style="font-weight:700;font-size:12px;color:#555;margin:12px 0 4px;">Junior High School</p>
+                <div class="eval-info-grid col-2">
+                  <div class="eval-info-item"><span class="eval-label">School Name</span><div class="eval-value" id="ev_jhs_school_name"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">School Address</span><div class="eval-value" id="ev_jhs_school_address"></div></div>
+                </div>
+                <p style="font-weight:700;font-size:12px;color:#555;margin:12px 0 4px;">Senior High School</p>
+                <div class="eval-info-grid col-2">
+                  <div class="eval-info-item"><span class="eval-label">School Name</span><div class="eval-value" id="ev_shs_school_name"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">School Address</span><div class="eval-value" id="ev_shs_school_address"></div></div>
+                </div>
+                <div class="eval-info-grid col-4">
+                  <div class="eval-info-item"><span class="eval-label">Strand</span><div class="eval-value" id="ev_shs_strand"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Average</span><div class="eval-value" id="ev_shs_average"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Year Graduated</span><div class="eval-value" id="ev_shs_year_graduated"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Achievements</span><div class="eval-value" id="ev_shs_achievements"></div></div>
+                </div>
+              </div>
+
+              <!-- Health Information -->
+              <div class="eval-section">
+                <h4 class="eval-section-title"><i data-lucide="heart-pulse" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> IV. Health Information</h4>
+                <div class="eval-info-grid col-3">
+                  <div class="eval-info-item"><span class="eval-label">Height (cm)</span><div class="eval-value" id="ev_height_cm"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Weight (kg)</span><div class="eval-value" id="ev_weight_kg"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Blood Type</span><div class="eval-value" id="ev_blood_type"></div></div>
+                </div>
+                <div class="eval-info-grid col-2">
+                  <div class="eval-info-item"><span class="eval-label">Early Diseases</span><div class="eval-value" id="ev_early_diseases"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Serious Accident</span><div class="eval-value" id="ev_serious_accident"></div></div>
+                </div>
+                <div class="eval-info-grid col-2">
+                  <div class="eval-info-item"><span class="eval-label">Physical Handicaps</span><div class="eval-value" id="ev_physical_handicaps"></div></div>
+                  <div class="eval-info-item"><span class="eval-label">Current Illness</span><div class="eval-value" id="ev_current_illness"></div></div>
+                </div>
+              </div>
+
+              <!-- Criteria Evaluation Table -->
+              <div class="eval-section">
+                <h4 class="eval-section-title"><i data-lucide="check-square" style="width:14px;height:14px;display:inline;vertical-align:middle;"></i> Criteria Evaluation</h4>
+                <p style="color:#777;font-size:11px;margin-bottom:12px;">Rate each criteria based on the submitted documents.</p>
+
+                <form id="evalForm" onsubmit="submitEvaluation(event)">
+                  <input type="hidden" id="evalAppId" name="app_id" />
+                  <table class="eval-criteria-table">
+                    <thead>
+                      <tr>
+                        <th style="width:28%;">Criteria</th>
+                        <th style="width:37%;">Documents</th>
+                        <th style="width:35%;">Evaluation</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><strong>GWA</strong><br><small id="ev_crit_gwa" style="color:#888;"></small></td>
+                        <td id="ev_docs_gwa"></td>
+                        <td><select name="eval_gwa" class="eval-select" required>
+                          <option value="">-- Select --</option>
+                          <option value="Excellent">Excellent</option>
+                          <option value="Very Good">Very Good</option>
+                          <option value="Good">Good</option>
+                          <option value="Poor">Poor</option>
+                        </select></td>
+                      </tr>
+                      <tr>
+                        <td><strong>Indigency</strong><br><small id="ev_crit_indigency" style="color:#888;"></small></td>
+                        <td id="ev_docs_indigency"></td>
+                        <td><select name="eval_indigency" class="eval-select" required>
+                          <option value="">-- Select --</option>
+                          <option value="Excellent">Excellent</option>
+                          <option value="Very Good">Very Good</option>
+                          <option value="Good">Good</option>
+                          <option value="Poor">Poor</option>
+                        </select></td>
+                      </tr>
+                      
+                     
+                      
+                     
+                      
+                    </tbody>
+                  </table>
+
+                  
+
+                  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;">
+                    <button type="button" onclick="closeEvalModal()" style="padding:10px 20px;background:#fff;border:1px solid #ddd;border-radius:6px;cursor:pointer;font-size:13px;">Cancel</button>
+                    <button type="submit" id="evalSubmitBtn" style="padding:10px 24px;background:var(--primary);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;">
+                      Submit Evaluation
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <script src="{{ url_for('static', filename='scriptt.js')}}"></script>
+
+    <!-- Dashboard Charts Initialization -->
+    <script>
+    // ===== DYNAMIC CRITERIA & WEIGHT VALIDATION (Add Scholarship Modal) =====
+    let customCriteriaCounter = 0;
+
+    function addCustomCriteria() {
+      customCriteriaCounter++;
+      const container = document.getElementById('customCriteriaList');
+      const id = 'custom_criteria_' + customCriteriaCounter;
+
+      const div = document.createElement('div');
+      div.className = 'slider-group custom-criteria-item';
+      div.id = id;
+      div.style.cssText = 'position:relative; border:1px solid #e5e5e5; border-radius:8px; padding:12px; margin-top:10px; background:#fff;';
+      div.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <input type="text" class="custom-criteria-name form-input" placeholder="Criteria name (e.g. Leadership)"
+            style="flex:1; padding:5px 10px; font-size:0.85rem; margin-right:10px;" oninput="updateAddModalWeights()" />
+          <button type="button" onclick="removeCustomCriteria('${id}')"
+            style="background:var(--accent-red); color:#fff; border:none; border-radius:4px; padding:4px 10px; cursor:pointer; font-size:0.8rem;">
+            ✕ Remove
+          </button>
+        </div>
+        <label style="font-size:0.85rem;">Weight: <span class="slider-val">0</span>%</label>
+        <input type="range" class="weight-slider custom-weight-slider" min="0" max="100" value="0"
+          oninput="updateAddModalWeights()" style="width:100%;" />
+      `;
+
+      container.appendChild(div);
+      lucide.createIcons();
+      updateAddModalWeights();
+    }
+
+    function removeCustomCriteria(id) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+      updateAddModalWeights();
+    }
+
+    function updateAddModalWeights() {
+      const container = document.getElementById('addWeightsContainer');
+      if (!container) return;
+
+      // Sum default sliders
+      const defaultSliders = container.querySelectorAll(':scope > .slider-group .weight-slider');
+      let total = 0;
+      defaultSliders.forEach(slider => {
+        const val = parseInt(slider.value) || 0;
+        total += val;
+        const label = slider.closest('.slider-group').querySelector('.slider-val');
+        if (label) label.textContent = val;
+      });
+
+      // Sum custom sliders + build JSON
+      const customItems = container.querySelectorAll('.custom-criteria-item');
+      const customWeights = {};
+      customItems.forEach(item => {
+        const nameInput = item.querySelector('.custom-criteria-name');
+        const slider = item.querySelector('.custom-weight-slider');
+        const valLabel = item.querySelector('.slider-val');
+        const val = parseInt(slider.value) || 0;
+        if (valLabel) valLabel.textContent = val;
+        total += val;
+        const name = (nameInput.value || '').trim();
+        if (name) {
+          customWeights[name] = val;
+        }
+      });
+
+      // Store custom weights JSON
+      const hiddenInput = document.getElementById('customWeightsInput');
+      if (hiddenInput) hiddenInput.value = JSON.stringify(customWeights);
+
+      // Update total display
+      const totalEl = document.getElementById('addWeightTotal');
+      const warningEl = document.getElementById('addWeightWarning');
+      const createBtn = document.getElementById('btnCreateScholarship');
+
+      if (totalEl) {
+        totalEl.textContent = total;
+        totalEl.style.color = (total === 100) ? 'var(--accent-green)' : 'var(--accent-red)';
+      }
+
+      if (total === 100) {
+        // Valid
+        if (warningEl) warningEl.style.display = 'none';
+        if (createBtn) {
+          createBtn.disabled = false;
+          createBtn.style.opacity = '1';
+          createBtn.style.cursor = 'pointer';
+          createBtn.style.pointerEvents = 'auto';
+          createBtn.title = '';
+        }
+      } else {
+        // Invalid
+        if (warningEl) {
+          warningEl.style.display = 'block';
+          if (total > 100) {
+            warningEl.innerHTML = '&#9888; Total is ' + total + '% — exceeds 100%. Remove or reduce weights.';
+          } else {
+            warningEl.innerHTML = '&#9888; Total is ' + total + '% — must equal exactly 100% to create.';
+          }
+        }
+        if (createBtn) {
+          createBtn.disabled = true;
+          createBtn.style.opacity = '0.4';
+          createBtn.style.cursor = 'not-allowed';
+          createBtn.style.pointerEvents = 'none';
+          createBtn.title = 'Total weight must equal 100%';
+        }
+      }
+    }
+
+    // ===== ACADEMIC YEAR FILTER =====
+    function filterByAY(ay) {
+      const url = new URL(window.location.href);
+      if (ay) {
+        url.searchParams.set('ay', ay);
+      } else {
+        url.searchParams.delete('ay');
+      }
+      window.location.href = url.toString();
+    }
+
+    // ===== CHART INSTANCES (for dynamic updates) =====
+    let statusChartInstance = null;
+    let predictionChartInstance = null;
+    let dashGwaDistInstance = null;
+    let dashSchoDistInstance = null;
+    let analyticsGwaDistInstance = null;
+    let analyticsAppTrendInstance = null;
+    let analyticsGwaByCourseInstance = null;
+    let analyticsPredByCourseInstance = null;
+    let analyticsAtRiskInstance = null;
+    let analyticsTopPerfInstance = null;
+    let analyticsScoreDistInstance = null;
+    let analyticsStatusByCourseInstance = null;
+
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', function() {
+      updateAddModalWeights();
+
+      // ===== DASHBOARD CHARTS =====
+
+      // ===== 1. APPLICATION STATUS - Doughnut Chart =====
+      const statusCtx = document.getElementById('statusChart');
+      if (statusCtx) {
+        statusChartInstance = new Chart(statusCtx, {
+          type: 'doughnut',
+          data: {
+            labels: ['Pending', 'Evaluated', 'Approved', 'Rejected'],
+            datasets: [{
+              data: [{{ pending_count }}, {{ evaluated_count }}, {{ approved_count }}, {{ rejected_count }}],
+              backgroundColor: ['#f39c12', '#3498db', '#27ae60', '#e74c3c'],
+              borderWidth: 2,
+              borderColor: '#fff',
+              hoverOffset: 8
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '60%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: function(ctx) {
+                    const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                    const pct = total > 0 ? ((ctx.parsed / total) * 100).toFixed(1) : 0;
+                    return ctx.label + ': ' + ctx.parsed + ' (' + pct + '%)';
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // ===== 2. PREDICTION DISTRIBUTION - Doughnut Chart =====
+      const predCtx = document.getElementById('predictionChart');
+      if (predCtx) {
+        const predData = {{ prediction_dist | tojson }};
+        predictionChartInstance = new Chart(predCtx, {
+          type: 'doughnut',
+          data: {
+            labels: predData.labels,
+            datasets: [{
+              data: predData.counts,
+              backgroundColor: ['#e74c3c', '#3498db', '#27ae60', '#bdc3c7'],
+              borderWidth: 2,
+              borderColor: '#fff',
+              hoverOffset: 8
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '60%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: function(ctx) {
+                    const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                    const pct = total > 0 ? ((ctx.parsed / total) * 100).toFixed(1) : 0;
+                    return ctx.label + ': ' + ctx.parsed + ' (' + pct + '%)';
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // ===== 3. DASHBOARD GWA DISTRIBUTION - Bar Chart =====
+      const dashGwaCtx = document.getElementById('dashGwaDistChart');
+      if (dashGwaCtx) {
+        const gwaDist = {{ gwa_distribution | tojson }};
+        dashGwaDistInstance = new Chart(dashGwaCtx, {
+          type: 'bar',
+          data: {
+            labels: gwaDist.labels,
+            datasets: [{
+              label: 'Students',
+              data: gwaDist.counts,
+              backgroundColor: ['#27ae60', '#2ecc71', '#3498db', '#f39c12', '#e74c3c'],
+              borderRadius: 6,
+              borderSkipped: false,
+              maxBarThickness: 50
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 11 } }, grid: { color: '#f0f0f0' }, title: { display: true, text: 'Students', font: { size: 11 } } },
+              x: { grid: { display: false }, ticks: { font: { size: 10 } }, title: { display: true, text: 'GWA Range', font: { size: 11 } } }
+            },
+            plugins: { legend: { display: false } },
+            onClick: () => {
+              
+              loadAnalyticsDrilldown('gwa_distribution', '', '');
+            }
+          }
+        });
+      }
+
+      // ===== 4. DASHBOARD SCHOLARSHIP DISTRIBUTION - Pie Chart =====
+      const dashSchoCtx = document.getElementById('dashSchoDistChart');
+      if (dashSchoCtx) {
+        const schoDist = {{ scholarship_dist | tojson }};
+        const schoColors = ['#800020', '#3498db', '#27ae60', '#f39c12', '#9b59b6', '#1abc9c', '#e67e22', '#e74c3c'];
+        dashSchoDistInstance = new Chart(dashSchoCtx, {
+          type: 'pie',
+          data: {
+            labels: schoDist.labels,
+            datasets: [{
+              data: schoDist.counts,
+              backgroundColor: schoColors.slice(0, schoDist.labels.length),
+              borderWidth: 2,
+              borderColor: '#fff',
+              hoverOffset: 8
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 12, padding: 8 } },
+              tooltip: {
+                callbacks: {
+                  label: function(ctx) {
+                    const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                    const pct = total > 0 ? ((ctx.parsed / total) * 100).toFixed(1) : 0;
+                    return ctx.label + ': ' + ctx.parsed + ' (' + pct + '%)';
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // ===== ANALYTICS CHARTS (initialized with server-rendered data) =====
+      initAnalyticsCharts(
+        {{ gwa_distribution | tojson }},
+        {{ app_trend | tojson }},
+        {{ gwa_by_course | tojson }},
+        {{ pred_by_course | tojson }},
+        {{ at_risk_scholars | tojson }},
+        {{ top_performers | tojson }},
+        {{ score_distribution | tojson }},
+        {{ status_by_course | tojson }}
+      );
+
+      const analyticsModal = document.getElementById('analyticsDrilldownModal');
+      if (analyticsModal) {
+        analyticsModal.addEventListener('click', function(e) {
+          if (e.target === analyticsModal) closeAnalyticsDrilldownModal();
+        });
+      }
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') closeAnalyticsDrilldownModal();
+      });
+    });
+
+    function openAnalyticsDrilldownModal() {
+      const modal = document.getElementById('analyticsDrilldownModal');
+      if (!modal) return;
+      modal.style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeAnalyticsDrilldownModal() {
+      const modal = document.getElementById('analyticsDrilldownModal');
+      if (!modal) return;
+      modal.style.display = 'none';
+      document.body.style.overflow = '';
+    }
+
+    function loadAnalyticsDrilldown(chartType, label, dataset) {
+      const ay = document.getElementById('analyticsAYFilter')?.value || '';
+      const url = '/api/analytics/drilldown?chart=' + encodeURIComponent(chartType)
+        + '&label=' + encodeURIComponent(label || '')
+        + '&dataset=' + encodeURIComponent(dataset || '')
+        + '&ay=' + encodeURIComponent(ay);
+
+      fetch(url)
+        .then(r => r.json())
+        .then(data => {
+          if (!data.success) return;
+          const title = document.getElementById('analyticsDrilldownTitle');
+          const count = document.getElementById('analyticsDrilldownCount');
+          const body = document.getElementById('analyticsDrilldownBody');
+          if (!title || !count || !body) return;
+
+          const lbl = (data.label || '').trim();
+          title.textContent = lbl
+            ? `Breakdown: ${lbl}${data.dataset ? ' (' + data.dataset + ')' : ''}`
+            : `Breakdown: All records (${data.chart})`;
+          count.textContent = `${data.count} record${data.count === 1 ? '' : 's'}`;
+
+          if (!data.rows || data.rows.length === 0) {
+            body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#999;padding:20px;">No records found.</td></tr>';
+          } else {
+            body.innerHTML = data.rows.map(row =>
+              '<tr>'
+              + '<td>' + escHtml(row.student_number || '') + '</td>'
+              + '<td>' + escHtml(row.name || '') + '</td>'
+              + '<td>' + escHtml(row.course || '-') + '</td>'
+              + '<td>' + escHtml(row.year_level || '-') + '</td>'
+              + '<td>'
+              + '<span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#fff4d6;color:#7a4d00;font-weight:700;font-size:12px;">'
+              + escHtml((row.detail_label ? row.detail_label + ': ' : '') + (row.detail_value || '-'))
+              + '</span>'
+              + (row.detail_extra ? '<div style="margin-top:4px;color:#666;font-size:11px;">' + escHtml(row.detail_extra) + '</div>' : '')
+              + '</td>'
+              + '</tr>'
+            ).join('');
+          }
+          openAnalyticsDrilldownModal();
+        })
+        .catch(err => console.error('Analytics drilldown error:', err));
+    }
+
+    // ===== ANALYTICS CHART INITIALIZATION =====
+    function initAnalyticsCharts(gwaDist, appTrend, gwaByCourse, predByCourse, atRisk, topPerf, scoreDist, statusByCourse) {
+      // Destroy existing instances
+      if (analyticsGwaDistInstance) analyticsGwaDistInstance.destroy();
+      if (analyticsAppTrendInstance) analyticsAppTrendInstance.destroy();
+      if (analyticsGwaByCourseInstance) analyticsGwaByCourseInstance.destroy();
+      if (analyticsPredByCourseInstance) analyticsPredByCourseInstance.destroy();
+      if (analyticsAtRiskInstance) analyticsAtRiskInstance.destroy();
+      if (analyticsTopPerfInstance) analyticsTopPerfInstance.destroy();
+      if (analyticsScoreDistInstance) analyticsScoreDistInstance.destroy();
+      if (analyticsStatusByCourseInstance) analyticsStatusByCourseInstance.destroy();
+
+      // 1. GWA Distribution Bar
+      const gwaDistCtx = document.getElementById('analyticsGwaDistChart');
+      if (gwaDistCtx) {
+        analyticsGwaDistInstance = new Chart(gwaDistCtx, {
+          type: 'bar',
+          data: {
+            labels: gwaDist.labels,
+            datasets: [{
+              label: 'Number of Scholars',
+              data: gwaDist.counts,
+              backgroundColor: ['#27ae60', '#2ecc71', '#3498db', '#f39c12', '#e74c3c'],
+              borderRadius: 6,
+              borderSkipped: false,
+              maxBarThickness: 50
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 11 } }, grid: { color: '#f0f0f0' }, title: { display: true, text: 'Students', font: { size: 12 } } },
+              x: { grid: { display: false }, ticks: { font: { size: 11 } }, title: { display: true, text: 'GWA Range', font: { size: 12 } } }
+            },
+            plugins: { legend: { display: false } },
+            onClick: () => {
+              loadAnalyticsDrilldown('gwa_distribution', '', '');
+            }
+          }
+        });
+      }
+
+      // 2. Application Trend Line
+      const trendCtx = document.getElementById('analyticsAppTrendChart');
+      if (trendCtx) {
+        analyticsAppTrendInstance = new Chart(trendCtx, {
+          type: 'line',
+          data: {
+            labels: appTrend.labels,
+            datasets: [{
+              label: 'Applications',
+              data: appTrend.counts,
+              borderColor: '#800020',
+              backgroundColor: 'rgba(128,0,32,0.1)',
+              fill: true,
+              tension: 0.3,
+              pointRadius: 4,
+              pointBackgroundColor: '#800020'
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 11 } }, grid: { color: '#f0f0f0' } },
+              x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+            },
+            plugins: { legend: { display: false } },
+            onClick: () => {
+              loadAnalyticsDrilldown('app_trend', '', '');
+            }
+          }
+        });
+      }
+
+      // 3. GWA by Course - Horizontal Bar
+      const courseCtx = document.getElementById('analyticsGwaByCourseChart');
+      if (courseCtx) {
+        analyticsGwaByCourseInstance = new Chart(courseCtx, {
+          type: 'bar',
+          data: {
+            labels: gwaByCourse.labels,
+            datasets: [{
+              label: 'Avg GWA',
+              data: gwaByCourse.averages,
+              backgroundColor: '#3498db',
+              borderRadius: 4,
+              maxBarThickness: 30
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              x: { min: 1.0, max: 5.0, title: { display: true, text: 'GWA', font: { size: 12 } }, grid: { color: '#f0f0f0' } },
+              y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+            },
+            plugins: { legend: { display: false } },
+            onClick: () => {
+              loadAnalyticsDrilldown('gwa_by_course', '', '');
+            }
+          }
+        });
+      }
+
+      // 4. Prediction by Course - Stacked Bar
+      const predCourseCtx = document.getElementById('analyticsPredByCourseChart');
+      if (predCourseCtx) {
+        const courses = Object.keys(predByCourse);
+        const allLabels = ['At-Risk', "On-Time Graduate", "Potential Dean's Lister", 'Not Predicted'];
+        const colors = ['#e74c3c', '#3498db', '#27ae60', '#bdc3c7'];
+        const datasets = allLabels.map((label, i) => ({
+          label: label,
+          data: courses.map(c => predByCourse[c][label] || 0),
+          backgroundColor: colors[i],
+          borderRadius: 2
+        }));
+        analyticsPredByCourseInstance = new Chart(predCourseCtx, {
+          type: 'bar',
+          data: { labels: courses, datasets: datasets },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 } } },
+              y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: '#f0f0f0' } }
+            },
+            plugins: { legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 12 } } },
+            onClick: () => {
+              loadAnalyticsDrilldown('pred_by_course', 'all', '');
+            }
+          }
+        });
+      }
+
+      // 5. At Risk Scholars - Horizontal Bar
+      const riskCtx = document.getElementById('analyticsAtRiskChart');
+      if (riskCtx) {
+        analyticsAtRiskInstance = new Chart(riskCtx, {
+          type: 'bar',
+          data: {
+            labels: atRisk.map(s => s.name),
+            datasets: [{
+              label: 'GWA',
+              data: atRisk.map(s => s.gwa),
+              backgroundColor: atRisk.map(s => s.gwa >= 3.0 ? '#e74c3c' : '#f39c12'),
+              borderRadius: 4,
+              maxBarThickness: 30
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              x: { min: 1.0, max: 5.0, title: { display: true, text: 'GWA', font: { size: 12 } }, grid: { color: '#f0f0f0' } },
+              y: { grid: { display: false }, ticks: { font: { size: 11 } } }
+            },
+            plugins: { legend: { display: false } },
+            onClick: () => {
+              loadAnalyticsDrilldown('at_risk', '', '');
+            }
+          }
+        });
+      }
+
+      // 6. High Performing Students - Horizontal Bar
+      const topCtx = document.getElementById('analyticsTopPerformersChart');
+      if (topCtx) {
+        analyticsTopPerfInstance = new Chart(topCtx, {
+          type: 'bar',
+          data: {
+            labels: topPerf.map(s => s.name),
+            datasets: [{
+              label: 'AHP Score',
+              data: topPerf.map(s => s.score),
+              backgroundColor: '#27ae60',
+              borderRadius: 4,
+              maxBarThickness: 30
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              x: { min: 0, max: 100, title: { display: true, text: 'AHP Score (%)', font: { size: 12 } }, grid: { color: '#f0f0f0' } },
+              y: { grid: { display: false }, ticks: { font: { size: 11 } } }
+            },
+            plugins: { legend: { display: false } },
+            onClick: () => {
+              loadAnalyticsDrilldown('top_performers', '', '');
+            }
+          }
+        });
+      }
+
+      // 7. AHP Score Distribution - Bar Chart
+      const scoreDistCtx = document.getElementById('analyticsScoreDistChart');
+      if (scoreDistCtx && scoreDist) {
+        analyticsScoreDistInstance = new Chart(scoreDistCtx, {
+          type: 'bar',
+          data: {
+            labels: scoreDist.labels,
+            datasets: [{
+              label: 'Scholars',
+              data: scoreDist.counts,
+              backgroundColor: ['#e74c3c', '#f39c12', '#3498db', '#2ecc71', '#27ae60'],
+              borderRadius: 6,
+              borderSkipped: false,
+              maxBarThickness: 50
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 11 } }, grid: { color: '#f0f0f0' }, title: { display: true, text: 'Scholars', font: { size: 12 } } },
+              x: { grid: { display: false }, ticks: { font: { size: 11 } }, title: { display: true, text: 'Score Range', font: { size: 12 } } }
+            },
+            plugins: { legend: { display: false } },
+            onClick: () => {
+              loadAnalyticsDrilldown('score_distribution', '', '');
+            }
+          }
+        });
+      }
+
+      // 8. Status by Course - Stacked Bar
+      const statusCourseCtx = document.getElementById('analyticsStatusByCourseChart');
+      if (statusCourseCtx && statusByCourse) {
+        const sCourses = Object.keys(statusByCourse);
+        const statusLabels = ['Pending', 'Evaluated', 'Approved', 'Rejected'];
+        const statusColors = ['#f39c12', '#3498db', '#27ae60', '#e74c3c'];
+        const statusDatasets = statusLabels.map((label, i) => ({
+          label: label,
+          data: sCourses.map(c => statusByCourse[c][label] || 0),
+          backgroundColor: statusColors[i],
+          borderRadius: 2
+        }));
+        analyticsStatusByCourseInstance = new Chart(statusCourseCtx, {
+          type: 'bar',
+          data: { labels: sCourses, datasets: statusDatasets },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+              x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 } } },
+              y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: '#f0f0f0' } }
+            },
+            plugins: { legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 12 } } },
+            onClick: () => {
+              loadAnalyticsDrilldown('status_by_course', '', '');
+            }
+          }
+        });
+      }
+    }
+
+    // ===== ANALYTICS AJAX DATA LOADER =====
+    function loadAnalyticsData(ay) {
+      fetch('/api/analytics/data?ay=' + encodeURIComponent(ay || ''))
+        .then(r => r.json())
+        .then(data => {
+          if (!data.success) return;
+          // Update analytics stat cards
+          const k = data.kpis;
+          const el = (id) => document.getElementById(id);
+          if (el('analytics-total')) el('analytics-total').textContent = k.evaluated;
+          if (el('analytics-approved')) el('analytics-approved').textContent = k.approved;
+          if (el('analytics-scho')) el('analytics-scho').textContent = k.total_scholarships;
+          if (el('analytics-avg')) el('analytics-avg').textContent = k.avg_score + '%';
+
+          // Reinitialize all analytics charts with fresh data
+          initAnalyticsCharts(
+            data.gwa_distribution,
+            data.app_trend,
+            data.gwa_by_course,
+            data.pred_by_course,
+            data.at_risk_scholars || [],
+            data.top_performers || [],
+            data.score_distribution || null,
+            data.status_by_course || null
+          );
+        })
+        .catch(err => console.error('Analytics load error:', err));
+    }
+    </script>
+
+    <style>
+#analyticsGwaDistChart,
+#analyticsAppTrendChart,
+#analyticsGwaByCourseChart,
+#analyticsPredByCourseChart,
+#analyticsAtRiskChart,
+#analyticsTopPerformersChart,
+#analyticsScoreDistChart,
+#analyticsStatusByCourseChart {
+  cursor: pointer;
+}
+      .analytics-drilldown-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 10050;
+        backdrop-filter: blur(2px);
+      }
+      .analytics-drilldown-modal {
+        width: min(1000px, 95vw);
+        max-height: 86vh;
+        background: #fff;
+        border-radius: 12px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+      }
+      .analytics-drilldown-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 18px;
+        border-bottom: 1px solid #ececec;
+      }
+      .analytics-drilldown-title-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .analytics-drilldown-close {
+        border: none;
+        background: transparent;
+        font-size: 24px;
+        line-height: 1;
+        cursor: pointer;
+        color: #666;
+      }
+      .analytics-drilldown-close:hover {
+        color: #111;
+      }
+      .analytics-drilldown-body {
+        padding: 12px 14px 16px 14px;
+        overflow: auto;
+      }
+    </style>
+
+    <div id="analyticsDrilldownModal" class="analytics-drilldown-overlay">
+      <div class="analytics-drilldown-modal">
+        <div class="analytics-drilldown-header">
+          <div class="analytics-drilldown-title-wrap">
+            <h3 id="analyticsDrilldownTitle" style="margin:0;">Breakdown</h3>
+            <span id="analyticsDrilldownCount" class="stat-sub">0 records</span>
+          </div>
+          <button type="button" class="analytics-drilldown-close" onclick="closeAnalyticsDrilldownModal()" aria-label="Close">×</button>
+        </div>
+        <div class="analytics-drilldown-body">
+          <div class="table-container" style="margin-top:0;">
+            <table id="analyticsDrilldownTable">
+              <thead>
+                <tr>
+                  <th>Student Number</th>
+                  <th>Name</th>
+                  <th>Course</th>
+                  <th>Year Level</th>
+                  <th>Relevant Detail</th>
+                </tr>
+              </thead>
+              <tbody id="analyticsDrilldownBody">
+                <tr><td colspan="5" style="text-align:center;color:#999;padding:20px;">Click a chart element to view records.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== EVALUATION MODAL STYLES & SCRIPTS ==================== -->
+    <style>
+      .eval-modal-overlay {
+        position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.5); z-index: 9999;
+        display: flex; align-items: center; justify-content: center;
+        backdrop-filter: blur(2px);
+      }
+      .eval-modal-content {
+        background: #fff; border-radius: 12px; width: 92%; max-width: 950px;
+        max-height: 90vh; display: flex; flex-direction: column;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      }
+      .eval-modal-header {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 18px 24px; border-bottom: 1px solid #eee; flex-shrink: 0;
+      }
+      .eval-modal-body {
+        padding: 20px 24px; overflow-y: auto; flex: 1;
+      }
+      .eval-section {
+        background: #fafafa; border: 1px solid #eee; border-radius: 8px;
+        padding: 16px 18px; margin-bottom: 16px;
+      }
+      .eval-section-title {
+        font-size: 14px; color: var(--primary);
+        border-bottom: 2px solid var(--primary);
+        padding-bottom: 5px; margin: 0 0 12px 0;
+      }
+      .eval-info-grid {
+        display: grid; gap: 8px 14px; margin-bottom: 8px;
+      }
+      .eval-info-grid.col-1 { grid-template-columns: 1fr; }
+      .eval-info-grid.col-2 { grid-template-columns: repeat(2, 1fr); }
+      .eval-info-grid.col-3 { grid-template-columns: repeat(3, 1fr); }
+      .eval-info-grid.col-4 { grid-template-columns: repeat(4, 1fr); }
+      .eval-info-item { font-size: 12px; }
+      .eval-label {
+        font-weight: 700; color: #666; display: block;
+        font-size: 10px; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 2px;
+      }
+      .eval-value {
+        color: #222; padding: 5px 8px; background: #fff; border: 1px solid #e8e8e8;
+        border-radius: 4px; min-height: 26px; font-size: 12px;
+      }
+      .eval-type-tag {
+        display: inline-block; padding: 2px 10px; border-radius: 12px;
+        font-size: 10px; font-weight: 600;
+      }
+      .eval-type-tag.active { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+      .eval-type-tag.inactive { background: #f5f5f5; color: #bbb; border: 1px solid #e0e0e0; }
+
+      .eval-criteria-table {
+        width: 100%; border-collapse: collapse;
+      }
+      .eval-criteria-table thead th {
+        background: var(--primary); color: #fff; padding: 10px 12px;
+        text-align: left; font-size: 12px; font-weight: 600;
+        text-transform: uppercase; letter-spacing: 0.4px;
+      }
+      .eval-criteria-table thead th:first-child { border-radius: 6px 0 0 0; }
+      .eval-criteria-table thead th:last-child { border-radius: 0 6px 0 0; }
+      .eval-criteria-table tbody td {
+        padding: 10px 12px; border-bottom: 1px solid #eee; font-size: 12px; vertical-align: middle;
+      }
+      .eval-criteria-table tbody tr:hover { background: #f8f8f8; }
+      .eval-doc-link {
+        display: inline-flex; align-items: center; gap: 4px;
+        color: var(--accent-blue); text-decoration: none; font-weight: 500;
+        font-size: 11px; padding: 3px 8px; background: #f0f7ff;
+        border-radius: 4px; margin: 2px 0; transition: background .2s;
+      }
+      .eval-doc-link:hover { background: #dbeafe; }
+      .eval-no-doc { color: #ccc; font-style: italic; font-size: 11px; }
+      .eval-select {
+        padding: 7px 10px; border: 1px solid #ddd; border-radius: 6px;
+        font-size: 12px; min-width: 140px; cursor: pointer; background: #fff;
+      }
+      .eval-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(128,0,32,0.1); }
+    </style>
+
+    <script>
+    /* ===== EVALUATION MODAL FUNCTIONS ===== */
+
+    function openEvalModal(appId) {
+      const modal = document.getElementById('evalModal');
+      const loading = document.getElementById('evalLoading');
+      const content = document.getElementById('evalContent');
+
+      modal.style.display = 'flex';
+      loading.style.display = 'block';
+      content.style.display = 'none';
+      document.body.style.overflow = 'hidden';
+
+      fetch('/api/evaluate_review/' + appId)
+        .then(r => r.json())
+        .then(data => {
+          if (!data.success) { alert('Failed to load application.'); closeEvalModal(); return; }
+          populateModal(data);
+          loading.style.display = 'none';
+          content.style.display = 'block';
+          lucide.createIcons();
+        })
+        .catch(err => { alert('Error loading data.'); closeEvalModal(); });
+    }
+
+    function closeEvalModal() {
+      document.getElementById('evalModal').style.display = 'none';
+      document.body.style.overflow = '';
+    }
+
+    // Close on backdrop click
+    document.addEventListener('DOMContentLoaded', function() {
+      const modal = document.getElementById('evalModal');
+      if (modal) {
+        modal.addEventListener('click', function(e) {
+          if (e.target === modal) closeEvalModal();
+        });
+      }
+    });
+
+    // Close on Escape key
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') closeEvalModal();
+    });
+
+    function populateModal(data) {
+      const a = data.application;
+      document.getElementById('evalAppId').value = a.id;
+      document.getElementById('evalModalSubtitle').textContent =
+        'Reviewing application #' + a.id + ' — ' + a.full_name;
+
+      // Personal info fields
+      const fields = [
+        'student_number','surname','firstname','middlename','citizenship','sex',
+        'birthdate','religion','ms_email','personal_email','government_id','contact_no',
+        'home_address','present_address','zip_code','college','course','gwa',
+        'father_surname','father_firstname','father_middlename','father_age',
+        'father_contact','father_occupation','father_monthly_income',
+        'mother_surname','mother_firstname','mother_middlename','mother_age',
+        'mother_contact','mother_occupation','mother_monthly_income',
+        'living_with_family','guardian_name','guardian_contact','no_of_children_family',
+        'elem_school_name','elem_school_address',
+        'jhs_school_name','jhs_school_address',
+        'shs_school_name','shs_school_address','shs_strand','shs_average',
+        'shs_year_graduated','shs_achievements',
+        'height_cm','weight_kg','blood_type','early_diseases',
+        'serious_accident','physical_handicaps','current_illness'
+      ];
+      fields.forEach(f => {
+        const el = document.getElementById('ev_' + f);
+        if (el) el.textContent = a[f] || '—';
+      });
+
+      // Student type tags
+      const typesEl = document.getElementById('ev_student_types');
+      typesEl.innerHTML = '';
+      ['Indigent','Indigenous','Solo Parent','PWD'].forEach(t => {
+        const key = t === 'Indigenous' ? 'is_indigenous_group'
+                  : t === 'Solo Parent' ? 'is_solo_parent_dependent'
+                  : 'is_' + t.toLowerCase();
+        const active = a[key];
+        typesEl.innerHTML += '<span class="eval-type-tag ' + (active ? 'active' : 'inactive') + '">' + t + '</span>';
+      });
+
+      // Photo
+      const photoImg = document.getElementById('ev_photo');
+      const photoPlaceholder = document.getElementById('ev_photo_placeholder');
+      if (data.photo_url) {
+        photoImg.src = '/' + data.photo_url;
+        photoImg.style.display = 'block';
+        photoPlaceholder.style.display = 'none';
+      } else {
+        photoImg.style.display = 'none';
+        photoPlaceholder.style.display = 'flex';
+      }
+
+      // Siblings
+      const sibContainer = document.getElementById('ev_siblings_container');
+      const sibBody = document.getElementById('ev_siblings_body');
+      sibBody.innerHTML = '';
+      if (data.siblings && data.siblings.length > 0) {
+        sibContainer.style.display = 'block';
+        data.siblings.forEach(s => {
+          sibBody.innerHTML += '<tr><td>' + escHtml(s.name) + '</td><td>' + (s.age || '—') + '</td><td>' + escHtml(s.occupation || '—') + '</td></tr>';
+        });
+      } else {
+        sibContainer.style.display = 'none';
+      }
+
+      // Criteria descriptions
+      document.getElementById('ev_crit_gwa').textContent = 'GWA: ' + (a.gwa || 'N/A');
+      document.getElementById('ev_crit_indigency').textContent = a.is_indigent ? 'Indigent' : 'Not tagged as indigent';
+     // document.getElementById('ev_crit_pwd').textContent = a.is_pwd ? 'PWD' : 'Not tagged as PWD';
+     // document.getElementById('ev_crit_indigenous').textContent = a.is_indigenous_group ? 'Indigenous' : 'Not tagged';
+     // document.getElementById('ev_crit_solo').textContent = a.is_solo_parent_dependent ? 'Solo Parent Dependent' : 'Not tagged';
+    //  document.getElementById('ev_crit_awards').textContent = a.shs_achievements || 'None listed';
+
+      // Documents per criteria — map submitted documents to each criterion
+      const docs = data.documents || {};
+      setDocLinks('ev_docs_gwa', [...(docs['ROG'] || [])]);
+      setDocLinks('ev_docs_indigency', [...(docs['Certificate of Indigency'] || [])]);
+     // setDocLinks('ev_docs_pwd', [...(docs['PWD Medical Certificate'] || []), ...(docs['PWD ID'] || [])]);
+     // setDocLinks('ev_docs_indigenous', [...(docs['Indigenous Group Proof'] || [])]);
+     // setDocLinks('ev_docs_solo', [...(docs['Additional Supporting Document'] || [])]);
+     // setDocLinks('ev_docs_awards', [...(docs['Extracurricular Certificates'] || [])]);
+     // setDocLinks('ev_docs_cor', [...(docs['COR'] || [])]);
+
+      // Pre-fill existing evaluation
+      const ev = data.existing_eval;
+      const form = document.getElementById('evalForm');
+      if (ev) {
+        setSelect(form, 'eval_gwa', ev.eval_gwa);
+        setSelect(form, 'eval_indigency', ev.eval_indigency);
+     //   setSelect(form, 'eval_pwd', ev.eval_pwd);
+     //   setSelect(form, 'eval_indigenous', ev.eval_indigenous);
+     //   setSelect(form, 'eval_solo_parent', ev.eval_solo_parent);
+     //   setSelect(form, 'eval_awards', ev.eval_awards);
+     //   setSelect(form, 'eval_cor', ev.eval_cor);
+      //  document.getElementById('evalRemarks').value = ev.remarks || '';
+      } else {
+        // Reset form
+        form.querySelectorAll('.eval-select').forEach(s => s.value = '');
+       // document.getElementById('evalRemarks').value = '';
+      }
+    }
+
+    function setDocLinks(elementId, docArray) {
+      const el = document.getElementById(elementId);
+      if (!docArray || docArray.length === 0) {
+        el.innerHTML = '<span class="eval-no-doc">No document submitted</span>';
+        return;
+      }
+      el.innerHTML = docArray.map(d =>
+        '<a href="/' + escHtml(d.file_path) + '" target="_blank" class="eval-doc-link">' +
+        '<i data-lucide="file-text" style="width:11px;height:11px;"></i> ' + escHtml(d.file_name) + '</a>'
+      ).join('<br>');
+    }
+
+    function setSelect(form, name, value) {
+      const sel = form.querySelector('[name="' + name + '"]');
+      if (sel && value) sel.value = value;
+    }
+
+    function escHtml(str) {
+      const d = document.createElement('div');
+      d.textContent = str || '';
+      return d.innerHTML;
+    }
+
+    function submitEvaluation(e) {
+      e.preventDefault();
+      const form = document.getElementById('evalForm');
+      const appId = document.getElementById('evalAppId').value;
+      const btn = document.getElementById('evalSubmitBtn');
+
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      const formData = new FormData(form);
+
+      fetch('/evaluate_review/' + appId + '/submit', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        body: formData
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.success) {
+          closeEvalModal();
+          // Keep user on Applications tab after refresh.
+          window.location.hash = 'applications';
+          window.location.reload();
+        } else {
+          alert('Error saving evaluation.');
+          btn.disabled = false;
+          btn.textContent = 'Submit Evaluation';
+        }
+      })
+      .catch(err => {
+        alert('Error submitting evaluation.');
+        btn.disabled = false;
+        btn.textContent = 'Submit Evaluation';
+      });
+    }
+
+    function submitDecision(appId, action) {
+      fetch('/decision/' + appId + '/' + action, {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.success) {
+          window.location.hash = 'applications';
+          window.location.reload();
+        } else {
+          alert(data.error || 'Failed to update status.');
+        }
+      })
+      .catch(() => alert('Error updating application status.'));
+    }
+
+    // ==================== EMAIL SYSTEM PANEL ====================
+    let emailStatusChartInstance = null;
+
+    function loadEmailStats() {
+      fetch('/api/email/stats')
+        .then(r => r.json())
+        .then(data => {
+          document.getElementById('email-stat-sent').textContent = data.sent || 0;
+          document.getElementById('email-stat-pending').textContent = data.pending || 0;
+          document.getElementById('email-stat-processing').textContent = data.processing || 0;
+          document.getElementById('email-stat-failed').textContent = data.failed || 0;
+          renderEmailStatusChart(data);
+        })
+        .catch(err => console.error('Email stats error:', err));
+    }
+
+    function renderEmailStatusChart(data) {
+      const ctx = document.getElementById('emailStatusChart');
+      if (!ctx) return;
+      if (emailStatusChartInstance) emailStatusChartInstance.destroy();
+      emailStatusChartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Sent', 'Pending', 'Processing', 'Failed'],
+          datasets: [{
+            data: [data.sent || 0, data.pending || 0, data.processing || 0, data.failed || 0],
+            backgroundColor: ['#27ae60', '#f39c12', '#3498db', '#e74c3c'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#ccc', font: { size: 11 } } }
+          },
+          cutout: '60%'
+        }
+      });
+    }
+
+    function loadEmailQueue(page) {
+      const statusFilter = document.getElementById('emailQueueStatusFilter').value;
+      let url = '/api/email/queue?page=' + page + '&limit=15';
+      if (statusFilter) url += '&status=' + statusFilter;
+
+      fetch(url)
+        .then(r => r.json())
+        .then(data => {
+          const tbody = document.getElementById('emailQueueBody');
+          if (!data.rows || data.rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#999;padding:20px;">No emails found</td></tr>';
+          } else {
+            tbody.innerHTML = data.rows.map(row => {
+              const badgeClass = row.status === 'sent' ? 'badge-approved' :
+                                 row.status === 'failed' ? 'badge-rejected' :
+                                 row.status === 'processing' ? 'badge-pending' : 'badge-pending';
+              const retryBtn = row.status === 'failed'
+                ? '<button onclick="retryEmail(' + row.id + ')" style="padding:2px 8px;background:#e74c3c;color:#fff;border:none;border-radius:4px;font-size:0.7rem;cursor:pointer;">Retry</button>'
+                : '-';
+              const subjectShort = (row.subject || '').length > 30
+                ? (row.subject || '').substring(0, 30) + '...'
+                : (row.subject || '-');
+              return '<tr>' +
+                '<td>' + row.id + '</td>' +
+                '<td style="font-size:0.78rem; white-space:normal; word-break:break-all; overflow-wrap:anywhere;">' + escHtml(row.recipient_email || '') + '</td>' +
+                '<td style="font-size:0.78rem; white-space:normal; word-break:break-word; overflow-wrap:anywhere;" title="' + escHtml(row.subject || '') + '">' + escHtml(subjectShort) + '</td>' +
+                '<td><span style="font-size:0.72rem;background:rgba(255,255,255,0.05);padding:2px 6px;border-radius:4px;">' + escHtml(row.trigger_event || '') + '</span></td>' +
+                '<td><span class="badge ' + badgeClass + '">' + escHtml(row.status) + '</span></td>' +
+                '<td style="text-align:center;">' + (row.retry_count || 0) + '</td>' +
+                '<td style="font-size:0.75rem;">' + escHtml(row.created_at || '') + '</td>' +
+                '<td>' + retryBtn + '</td>' +
+                '</tr>';
+            }).join('');
+          }
+          renderPagination('emailQueuePagination', data.page, data.total_pages, loadEmailQueue);
+          lucide.createIcons();
+        })
+        .catch(err => console.error('Email queue error:', err));
+    }
+
+    function loadEmailLogs(page) {
+      fetch('/api/email/logs?page=' + page + '&limit=15')
+        .then(r => r.json())
+        .then(data => {
+          const tbody = document.getElementById('emailLogsBody');
+          if (!data.rows || data.rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;padding:20px;">No logs found</td></tr>';
+          } else {
+            tbody.innerHTML = data.rows.map(row => {
+              const badgeClass = row.status === 'sent' ? 'badge-approved' : 'badge-rejected';
+              const errMsg = (row.error_message || '').length > 40
+                ? (row.error_message || '').substring(0, 40) + '...'
+                : (row.error_message || '-');
+              return '<tr>' +
+                '<td>' + row.id + '</td>' +
+                '<td style="font-size:0.78rem; white-space:normal; word-break:break-all; overflow-wrap:anywhere;">' + escHtml(row.recipient_email || '') + '</td>' +
+                '<td style="font-size:0.78rem; white-space:normal; word-break:break-word; overflow-wrap:anywhere;">' + escHtml((row.subject || '').substring(0, 30)) + '</td>' +
+                '<td><span style="font-size:0.72rem;background:rgba(255,255,255,0.05);padding:2px 6px;border-radius:4px;">' + escHtml(row.trigger_event || '') + '</span></td>' +
+                '<td><span class="badge ' + badgeClass + '">' + escHtml(row.status) + '</span></td>' +
+                '<td style="font-size:0.75rem;color:#e74c3c;" title="' + escHtml(row.error_message || '') + '">' + escHtml(errMsg) + '</td>' +
+                '<td style="font-size:0.75rem;">' + escHtml(row.sent_at || '') + '</td>' +
+                '</tr>';
+            }).join('');
+          }
+          renderPagination('emailLogsPagination', data.page, data.total_pages, loadEmailLogs);
+        })
+        .catch(err => console.error('Email logs error:', err));
+    }
+
+    function renderPagination(containerId, currentPage, totalPages, callback) {
+      const container = document.getElementById(containerId);
+      if (!container || totalPages <= 1) {
+        if (container) container.innerHTML = '';
+        return;
+      }
+      let html = '';
+      if (currentPage > 1) {
+        html += '<button onclick="void(0)" style="padding:4px 10px;background:var(--dark-bg);color:#ccc;border:1px solid rgba(255,255,255,0.1);border-radius:4px;font-size:0.75rem;cursor:pointer;" data-page="' + (currentPage - 1) + '">&laquo; Prev</button>';
+      }
+      for (let i = Math.max(1, currentPage - 2); i <= Math.min(totalPages, currentPage + 2); i++) {
+        const active = i === currentPage ? 'background:var(--accent-green);color:#fff;' : 'background:var(--dark-bg);color:#ccc;';
+        html += '<button onclick="void(0)" style="padding:4px 10px;' + active + 'border:1px solid rgba(255,255,255,0.1);border-radius:4px;font-size:0.75rem;cursor:pointer;" data-page="' + i + '">' + i + '</button>';
+      }
+      if (currentPage < totalPages) {
+        html += '<button onclick="void(0)" style="padding:4px 10px;background:var(--dark-bg);color:#ccc;border:1px solid rgba(255,255,255,0.1);border-radius:4px;font-size:0.75rem;cursor:pointer;" data-page="' + (currentPage + 1) + '">Next &raquo;</button>';
+      }
+      container.innerHTML = html;
+      container.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', function() {
+          callback(parseInt(this.getAttribute('data-page')));
+        });
+      });
+    }
+
+    function retryEmail(id) {
+      if (!confirm('Retry sending this email?')) return;
+      fetch('/api/email/retry/' + id, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+          if (data.success) {
+            loadEmailStats();
+            loadEmailQueue(1);
+          } else {
+            alert(data.error || 'Failed to retry email');
+          }
+        })
+        .catch(err => alert('Error: ' + err));
+    }
+
+    // Auto-load email data when email-system page is shown
+    const origShowPage = window.showPage || showPage;
+    window.showPage = function(pageId) {
+      origShowPage(pageId);
+      if (pageId === 'email-system') {
+        loadEmailStats();
+        loadEmailQueue(1);
+        loadEmailLogs(1);
+      }
+    };
+
+    </script>
+  </body>
+</html>
